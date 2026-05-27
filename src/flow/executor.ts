@@ -721,6 +721,15 @@ async function executeGroupedPingPong(
     };
   }
 
+  // Also stamp pingPongMeta on audit capstone so it can present chronological history
+  if (allResults[auditIndex].status !== "skipped") {
+    allResults[auditIndex].pingPongMeta = {
+      cycles: cycle + 1,
+      verdicts: verdictHistory,
+      finalVerdict: allResults[auditIndex].structuredOutput?.verdict ?? "pass",
+    };
+  }
+
   emitProgress();
   return buildResults;
 }

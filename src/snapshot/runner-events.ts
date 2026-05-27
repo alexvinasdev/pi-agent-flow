@@ -841,9 +841,25 @@ export function getFlowSummaryText(result?: FlowResult | null): string {
 
 	// Append ping-pong cycle metadata if present
 	const pingPongMeta = (result as any)?.pingPongMeta;
-	const pingPongNote = pingPongMeta
-		? `\n\n[Audit Loop: ${pingPongMeta.cycles} cycle(s), final verdict: ${pingPongMeta.finalVerdict}]`
-		: "";
+	let pingPongNote = "";
+	if (pingPongMeta) {
+		const isAuditCapstone = (result as any)?.type === "audit" && (result as any)?.auditParentType;
+		const hasMultipleCycles = Array.isArray(pingPongMeta.verdicts) && pingPongMeta.verdicts.length > 1;
+
+		if (isAuditCapstone && hasMultipleCycles) {
+			// Audit capstone with multiple cycles: show full chronological verdict history
+			const verdictLines = pingPongMeta.verdicts.map(
+				(v: { cycle: number; verdict: string; feedback?: string }) => {
+					const fb = v.feedback ? ` — ${v.feedback.slice(0, 200)}` : "";
+					return `  Cycle ${v.cycle + 1}: ${v.verdict}${fb}`;
+				}
+			);
+			pingPongNote = `\n\n[Audit Loop: ${pingPongMeta.cycles} cycle(s), final verdict: ${pingPongMeta.finalVerdict}\n${verdictLines.join("\n")}]`;
+		} else {
+			// Build results or single-cycle: keep simple one-line note
+			pingPongNote = `\n\n[Audit Loop: ${pingPongMeta.cycles} cycle(s), final verdict: ${pingPongMeta.finalVerdict}]`;
+		}
+	}
 
 	// If there's final text, include it plus tool context
 	if (finalText) {
@@ -863,8 +879,9 @@ export function getFlowSummaryText(result?: FlowResult | null): string {
 
 	// Success but no final text — show tool results if any
 	if (toolContext) {
-		return toolContext.trim();
+		return toolContext.trim() + pingPongNote;
 	}
 
-	return "(no output)";
+	// Fallback: pingPongNote if present, otherwise (no output)
+	return pingPongNote.trim() || "(no output)";
 }

@@ -487,6 +487,91 @@ describe("getFlowSummaryText", () => {
     };
     expect(getFlowSummaryText(result)).toBe("All changes applied successfully.");
   });
+
+  it("appends simple Audit Loop note for build results", () => {
+    const result = {
+      type: "build",
+      intent: "test",
+      aim: "test",
+      exitCode: 0,
+      messages: [],
+      stderr: "",
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0, toolCalls: 0 },
+      pingPongMeta: {
+        cycles: 2,
+        verdicts: [
+          { cycle: 0, verdict: "rework", feedback: "Fix null check" },
+          { cycle: 1, verdict: "pass" },
+        ],
+        finalVerdict: "pass",
+      },
+    };
+    const text = getFlowSummaryText(result);
+    expect(text).toContain("[Audit Loop: 2 cycle(s), final verdict: pass]");
+    expect(text).not.toContain("Cycle 1: rework");
+  });
+
+  it("includes chronological verdict history on audit capstone with multiple cycles", () => {
+    const result = {
+      type: "audit",
+      intent: "test",
+      aim: "test",
+      exitCode: 0,
+      messages: [],
+      stderr: "",
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0, toolCalls: 0 },
+      auditParentType: "build",
+      pingPongMeta: {
+        cycles: 3,
+        verdicts: [
+          { cycle: 0, verdict: "rework", feedback: "Missing error handling" },
+          { cycle: 1, verdict: "rework", feedback: "Add input validation" },
+          { cycle: 2, verdict: "pass" },
+        ],
+        finalVerdict: "pass",
+      },
+    };
+    const text = getFlowSummaryText(result);
+    expect(text).toContain("Audit Loop: 3 cycle(s), final verdict: pass");
+    expect(text).toContain("Cycle 1: rework — Missing error handling");
+    expect(text).toContain("Cycle 2: rework — Add input validation");
+    expect(text).toContain("Cycle 3: pass");
+  });
+
+  it("keeps simple note for audit capstone with single cycle", () => {
+    const result = {
+      type: "audit",
+      intent: "test",
+      aim: "test",
+      exitCode: 0,
+      messages: [],
+      stderr: "",
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0, toolCalls: 0 },
+      auditParentType: "build",
+      pingPongMeta: {
+        cycles: 1,
+        verdicts: [{ cycle: 0, verdict: "pass" }],
+        finalVerdict: "pass",
+      },
+    };
+    const text = getFlowSummaryText(result);
+    expect(text).toContain("[Audit Loop: 1 cycle(s), final verdict: pass]");
+    expect(text).not.toContain("Cycle 1:");
+  });
+
+  it("omits pingPongNote when no pingPongMeta present", () => {
+    const result = {
+      type: "scout",
+      intent: "test",
+      aim: "test",
+      exitCode: 0,
+      messages: [],
+      stderr: "",
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0, toolCalls: 0 },
+    };
+    const text = getFlowSummaryText(result);
+    expect(text).not.toContain("Audit Loop");
+  });
 });
 
 // ---------------------------------------------------------------------------
