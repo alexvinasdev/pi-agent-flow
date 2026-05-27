@@ -191,7 +191,6 @@ export async function suggestSimilarFiles(
 // Error hints
 // ---------------------------------------------------------------------------
 
-
 function getErrorHint(error: string): string {
 	if (error.includes("File not found") || error.includes("file not found"))
 		return "Verify the path exists.";

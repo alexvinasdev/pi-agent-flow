@@ -57,8 +57,6 @@ function countPendingToolCalls(messages: Message[]): number {
 	return count;
 }
 
-/** Count pending operations, expanding batch tool calls into individual ops. */
-
 /** Extract the last assistant text from message history. */
 export function getLastAssistantText(messages: Message[]): string {
 	for (let i = messages.length - 1; i >= 0; i--) {
