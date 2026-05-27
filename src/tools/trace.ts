@@ -252,13 +252,12 @@ export function createTraceTool(opts: TraceToolOptions = {}) {
 	return {
 		name: "trace",
 		label: "Trace",
-		promptSnippet: "Activate trace mode — read files verbatim, run checks, explore codebase. Optional dispatch for pre-flight reads. No boilerplate required.",
+		promptSnippet: "Quick verbatim reads, checks, and exploration. All fields optional.",
 		promptGuidelines: [
-			"Use `trace` for quick verbatim file reads, bash checks, and codebase exploration.",
-			"No `intent`, `aim`, or `complexity` required — the agent knows its mission.",
-			"Optional `dispatch` runs tools before the trace starts.",
+			"All fields optional — the trace agent infers its mission from context.",
+			"Optional `dispatch` runs pre-flight reads before the trace starts.",
 		],
-		description: "Activates trace mode to read files verbatim, run checks, and explore the codebase. Minimal schema — all fields optional.",
+		description: "Read files verbatim, run checks, explore the codebase. All fields optional.",
 		parameters: TraceParams,
 
 		async execute(

@@ -114,7 +114,7 @@ const DispatchOpSchema = Type.Union([BatchDispatchOp, BashDispatchOp, WebDispatc
 
 const FlowItem = Type.Object({
 	type: Type.String({
-		description: "Flow type (scout, debug, build, craft, audit, ideas). Use the separate `trace` tool for quick verbatim reads.",
+		description: "Flow type: scout, debug, build, craft, audit, or ideas.",
 	}),
 	intent: Type.String({
 		description: "Detailed mission for this flow.",
@@ -580,10 +580,8 @@ export default function (pi: ExtensionAPI) {
 			label: "Flow",
 			promptSnippet: "Dive into specialized flows (scout, debug, build, craft, audit, ideas) via a `flow` array.",
 			promptGuidelines: [
-				"Combine multiple tasks into a single `flow` array call.",
-				"Each task requires `type`, `intent`, `aim`, and `complexity`.",
-				"All tasks MUST be nested inside the `flow` array.",
-				"Use the separate `trace` tool (not `flow`) for quick verbatim reads and checks.",
+				"Combine multiple tasks into one `flow` call. Each needs `type`, `intent`, `aim`, `complexity`.",
+				"For quick file reads/checks, use `trace` instead.",
 			],
 			description: "Dives into specialized flow states. Requires a `flow` array of tasks with specific `complexity` (snap, simple, moderate, complex, intricate).",
 			parameters: FlowParams,
