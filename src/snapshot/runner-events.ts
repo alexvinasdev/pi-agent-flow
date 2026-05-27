@@ -17,6 +17,7 @@
 import type { Message } from "@earendil-works/pi-ai";
 import { logWarn } from "../config/log.js";
 import { formatBatchOpsSummary } from "../batch/summary.js";
+import type { SingleResult } from "../types/flow.js";
 
 // WeakMap-based side tables to avoid polluting caller objects and survive frozen/sealed objects.
 const seenSignaturesMap = new WeakMap<object, Set<string>>();
@@ -84,7 +85,7 @@ const MAX_INSTANT_TPS = 300;
 const TPS_CALIBRATION = 1.0;
 /** EMA smoothing factor for tokens-per-second (higher = more responsive). */
 const EMA_ALPHA = 0.35;
-/** Emit streaming text as soon as any non-empty delta arrives. */
+/** Emit streaming text as soon as a non-empty delta arrives. */
 const STREAMING_EMIT_CHARS = 1;
 
 function getStreamingEstimate(result: object): { chars: number } {
@@ -400,21 +401,24 @@ const REASONING_FIELDS = [
 ];
 
 /** Strip thinking/reasoning content from an assistant message. */
-function stripReasoning(message: any): { message: any; changed: boolean } {
+function stripReasoning(message: AssistantMessage): { message: AssistantMessage; changed: boolean } {
 	let next = message;
 	let changed = false;
 
 	for (const field of REASONING_FIELDS) {
 		if (field in next) {
 			if (next === message) next = { ...message };
-			delete (next as any)[field];
+			delete (next as Record<string, unknown>)[field];
 			changed = true;
 		}
 	}
 
 	if (Array.isArray(message.content)) {
 		const filteredContent = message.content.filter(
-			(part: any) => !REASONING_PART_TYPES.has(part?.type),
+			(part: unknown) => {
+				const type = (part as { type?: string }).type;
+				return typeof type === "string" ? !REASONING_PART_TYPES.has(type) : true;
+			},
 		);
 		if (filteredContent.length !== message.content.length) {
 			if (next === message) next = { ...message };
@@ -534,7 +538,6 @@ function addFlowAssistantMessage(result: FlowResult, message: AssistantMessage):
 interface ToolMessage {
 	role: string;
 	toolCallId?: string;
-	tool_call_id?: string;
 	content?: unknown;
 }
 
@@ -545,7 +548,8 @@ function addFlowToolMessage(result: FlowResult, message: ToolMessage): boolean {
 	// messages. Normalize string / null / undefined into a block array.
 	if (!Array.isArray(message.content)) {
 		const text = typeof message.content === "string" ? message.content : "";
-		(message as any).content = text ? [{ type: "text", text }] : [];
+		const normalizedContent = text ? [{ type: "text", text }] : [];
+		message = { ...message, content: normalizedContent };
 	}
 
 	const signature = getMessageSignature(message);
@@ -766,11 +770,14 @@ function matchToolCallsWithResults(messages: Message[], maxPairs: number): ToolP
 	if (!Array.isArray(messages)) return [];
 	const pairs: ToolPair[] = [];
 
+	// Fallback for external APIs that use snake_case
+	const SNAKE_TOOL_CALL_ID = "tool_call_id";
+
 	// Build a map of toolCallId -> tool result output
 	const resultMap = new Map<string, string>();
 	for (const msg of messages) {
 		if ((msg.role !== "tool" && msg.role !== "toolResult") || !Array.isArray(msg.content)) continue;
-		const id = (msg as unknown as { toolCallId?: string }).toolCallId || (msg as unknown as { tool_call_id?: string }).tool_call_id || "";
+		const id = (msg as unknown as { toolCallId?: string }).toolCallId || (msg as unknown as Record<string, unknown>)[SNAKE_TOOL_CALL_ID] as string | undefined || "";
 		if (!id) continue;
 		const text = msg.content
 			.filter((p: { type: string; text?: string }) => p.type === "text" && typeof p.text === "string")
@@ -784,7 +791,7 @@ function matchToolCallsWithResults(messages: Message[], maxPairs: number): ToolP
 		if (msg.role !== "assistant" || !Array.isArray(msg.content)) continue;
 		for (const part of msg.content) {
 			if (part.type !== "toolCall") continue;
-			const id = part.toolCallId || (part as unknown as { tool_call_id?: string }).tool_call_id || "";
+			const id = part.toolCallId || (part as unknown as Record<string, unknown>)[SNAKE_TOOL_CALL_ID] as string | undefined || "";
 			if (!id || !resultMap.has(id)) continue;
 			const name = part.name || (part as unknown as { toolName?: string }).toolName || "unknown";
 			const args = part.arguments || part.input || {};
@@ -840,10 +847,11 @@ export function getFlowSummaryText(result?: FlowResult | null): string {
 		: "";
 
 	// Append ping-pong cycle metadata if present
-	const pingPongMeta = (result as any)?.pingPongMeta;
+	const singleResult = result as (FlowResult & Partial<SingleResult>) | null | undefined;
+	const pingPongMeta = singleResult?.pingPongMeta;
 	let pingPongNote = "";
 	if (pingPongMeta) {
-		const isAuditCapstone = (result as any)?.type === "audit" && (result as any)?.auditParentType;
+		const isAuditCapstone = singleResult?.type === "audit" && singleResult?.auditParentType;
 		const hasMultipleCycles = Array.isArray(pingPongMeta.verdicts) && pingPongMeta.verdicts.length > 1;
 
 		if (isAuditCapstone && hasMultipleCycles) {

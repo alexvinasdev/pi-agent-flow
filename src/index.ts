@@ -61,7 +61,9 @@ import { scrambleManager, setAnimationConfig } from "./tui/scramble/index.js";
 import { logWarn, logError } from "./config/log.js";
 export { logWarn, logError };
 
-
+declare global {
+	var __pi_agent_flow_shutdown_registered: boolean | undefined;
+}
 
 import {
 	computeActiveTools,
@@ -784,8 +786,8 @@ export default function (pi: ExtensionAPI) {
 	// We use prependListener on SIGINT/SIGTERM to propagate to child processes
 	// before the host's own signal handler runs. This avoids orphaned flow states.
 	// The host handler still runs afterward and handles terminal cleanup.
-	if (!(globalThis as any).__pi_agent_flow_shutdown_registered) {
-		(globalThis as any).__pi_agent_flow_shutdown_registered = true;
+	if (!globalThis.__pi_agent_flow_shutdown_registered) {
+		globalThis.__pi_agent_flow_shutdown_registered = true;
 
 		// Propagate signals to child process groups so flow states don't become orphans.
 		// We use prependListener so our handler runs first, before the host's cleanup.

@@ -148,9 +148,9 @@ async function executeDispatchOps(
 						: group.tool === "bash"
 							? { ops: group.ops }
 							: { op: group.ops },
-				} as any
+				}
 			]
-		});
+		} as unknown as Message);
 		messages.push({
 			role: "tool",
 			toolCallId,
@@ -160,7 +160,7 @@ async function executeDispatchOps(
 					text: resultString,
 				}
 			]
-		} as any);
+		} as unknown as Message);
 	}
 
 	return {

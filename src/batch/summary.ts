@@ -45,7 +45,7 @@ export function extractBatchOps(args: Record<string, unknown>): PlannedOp[] {
 }
 
 export function extractWebOps(args: Record<string, unknown>): Array<{ o: string; q?: string; u?: string }> {
-	const rawOps = (args as any)?.w;
+	const rawOps = (args as { w?: unknown[] }).w;
 	if (!Array.isArray(rawOps)) return [];
 	return rawOps
 		.filter((op: unknown): op is Record<string, unknown> => !!op && typeof op === "object")

@@ -24,6 +24,25 @@ export interface BuildCore2SnapshotOptions {
 	tier?: FlowTier;
 }
 
+/** Normalize toolCalls field from various input shapes. */
+function normalizeToolCalls(msg: unknown): unknown[] {
+	if (!msg || typeof msg !== "object") return [];
+	const m = msg as Record<string, unknown>;
+	const tcs = m.toolCalls ?? m.tool_calls;
+	if (Array.isArray(tcs)) return tcs;
+	return [];
+}
+
+// Fallback for external APIs that use snake_case
+const SNAKE_TOOL_CALL_ID = "tool_call_id";
+
+/** Normalize tool call id from various input shapes. */
+function normalizeToolCallId(tc: unknown): string | undefined {
+	if (!tc || typeof tc !== "object") return undefined;
+	const t = tc as Record<string, unknown>;
+	return (t.id as string | undefined) || (t.toolCallId as string | undefined) || (t[SNAKE_TOOL_CALL_ID] as string | undefined);
+}
+
 /** Synthetic system message providing the context architecture map. */
 const CONTEXT_MAP_ENTRY = {
 	type: "message",
@@ -237,7 +256,7 @@ function sanitizeSnapshotEntry(entry: unknown): unknown | null {
 				return true;
 			});
 
-			const hasToolCalls = msg.toolCalls || msg.tool_calls || filteredContent.some(b => b && b.type === "toolCall");
+			const hasToolCalls = normalizeToolCalls(msg).length > 0 || filteredContent.some(b => b && b.type === "toolCall");
 
 			if (filteredContent.length === 0 || !hasSubstance) {
 				// If assistant message has no substance and no tool calls, drop it
@@ -247,7 +266,7 @@ function sanitizeSnapshotEntry(entry: unknown): unknown | null {
 			}
 			msg.content = filteredContent;
 		} else if (typeof msg.content === "string" && msg.content.trim() === "") {
-			const hasToolCalls = msg.toolCalls || msg.tool_calls;
+			const hasToolCalls = normalizeToolCalls(msg).length > 0;
 			if (msg.role === "assistant" && !hasToolCalls) {
 				return null;
 			}
@@ -306,13 +325,13 @@ function optimizeSharedContext(branchEntries: unknown[]): unknown[] {
 			const msg = e.message as Record<string, unknown>;
 			
 			// Gather tool calls from content array and toolCalls/tool_calls field
-			const tcs = (msg.toolCalls || msg.tool_calls || []) as any[];
+			const tcs = normalizeToolCalls(msg);
 			const contentBlocks = Array.isArray(msg.content) ? msg.content : [];
 			const allCalls = [...tcs, ...contentBlocks.filter((b) => b && b.type === "toolCall")];
 
 			for (const tc of allCalls) {
-				const id = tc.id || tc.toolCallId || tc.tool_call_id;
-				const name = tc.name || tc.toolCall?.name;
+				const id = normalizeToolCallId(tc);
+				const name = (tc as Record<string, unknown>).name || ((tc as Record<string, unknown>).toolCall as Record<string, unknown> | undefined)?.name;
 				if (!id || !name) continue;
 
 				if (name === "bash" && tc.arguments) {
@@ -353,7 +372,7 @@ function optimizeSharedContext(branchEntries: unknown[]): unknown[] {
 		const msg = { ...(e.message as Record<string, unknown>) };
 
 		if (msg.role !== "tool" && msg.role !== "toolResult") return entry;
-		const toolCallId = msg.toolCallId || msg.tool_call_id;
+		const toolCallId = normalizeToolCallId(msg);
 		if (typeof toolCallId !== "string") return entry;
 
 		const info = toolCallMap.get(toolCallId);
@@ -724,7 +743,7 @@ function stripActiveToolCall(entry: unknown, activeToolCallId: string | undefine
 
 	const newContent = message.content.filter((block: any) => {
 		if (block && block.type === "toolCall") {
-			const id = block.id || block.toolCallId || block.tool_call_id;
+			const id = normalizeToolCallId(block);
 			if (id === activeToolCallId) {
 				return false;
 			}
@@ -844,10 +863,11 @@ export function parseSharedContext(snapshotJsonl: string | null): SharedContext 
 					}
 				}
 				// Aggregate tool calls from any message
-				const tcs = msg.toolCalls || msg.tool_calls;
-				if (Array.isArray(tcs)) {
+				const tcs = normalizeToolCalls(msg);
+				if (tcs.length > 0) {
 					for (const tc of tcs) {
-						const name = tc?.name || tc?.function?.name;
+						const t = tc as Record<string, unknown>;
+						const name = t.name || (t.function as Record<string, unknown> | undefined)?.name;
 						if (typeof name === "string") {
 							toolCalls[name] = (toolCalls[name] || 0) + 1;
 						}

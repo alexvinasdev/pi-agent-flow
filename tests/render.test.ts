@@ -1849,7 +1849,7 @@ describe("in-place mutation pattern", () => {
 // Flow status dot rendering
 // ---------------------------------------------------------------------------
 describe("flow status dot rendering", () => {
-	it("group header has no trailing status dots", () => {
+	it("group header shows aggregate status icon", () => {
 		const buildResult = makeResult({
 			type: "build",
 			exitCode: -1,
@@ -1868,8 +1868,8 @@ describe("flow status dot rendering", () => {
 		const text = extractText(rendered);
 		const groupHeader = text.split("\n").find((l) => l.includes("audit-loop"));
 		expect(groupHeader).toBeDefined();
-		expect(groupHeader).not.toContain("●");
-		expect(groupHeader).not.toContain("○");
+		expect(groupHeader).toContain("↻");
+		expect(groupHeader).toContain("audit-loop");
 	});
 
 	it("collapsed flow header has inline status dot before name", () => {
@@ -2117,7 +2117,8 @@ describe("flow status dot rendering", () => {
 
 		const groupHeader = lines.find((l) => l.includes("audit-loop"));
 		expect(groupHeader).toBeDefined();
-		expect(groupHeader).toContain("├─ audit-loop");
+		expect(groupHeader).toContain("├─");
+		expect(groupHeader).toContain("audit-loop");
 		expect(groupHeader).not.toContain("│");
 
 		const buildHeader = lines.find((l) => l.includes("build") && !l.includes("audit-loop"));
@@ -2206,6 +2207,54 @@ describe("flow status dot rendering", () => {
 		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined, { ...DEFAULT_FLOW_COLORS, bodyVerbosity: "full" });
 		const text = extractText(rendered);
 		expect(text).toContain("[approved]");
+	});
+
+	it("group header shows cycle badge and pass verdict when audit-loop is complete", () => {
+		const buildResult = makeResult({
+			type: "build",
+			exitCode: 0,
+			status: "done",
+			pingPongMeta: { cycles: 2, verdicts: [{ cycle: 1, verdict: "rework" }, { cycle: 2, verdict: "pass" }], finalVerdict: "pass" },
+		});
+		const auditResult = makeResult({
+			type: "audit",
+			exitCode: 0,
+			status: "done",
+			auditParentType: "build",
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [buildResult, auditResult] };
+		scrambleManager.setAnimationConfig({ enabled: false, glitch: false });
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		const groupHeader = text.split("\n").find((l) => l.includes("audit-loop"));
+		expect(groupHeader).toBeDefined();
+		expect(groupHeader).toContain("✓");
+		expect(groupHeader).toContain("2 cycles · pass");
+		expect(groupHeader).toContain("audit-loop");
+	});
+
+	it("group header shows awaiting icon and cycle badge for incomplete loop", () => {
+		const buildResult = makeResult({
+			type: "build",
+			exitCode: 0,
+			status: "done",
+			pingPongMeta: { cycles: 1, verdicts: [{ cycle: 1, verdict: "rework" }], finalVerdict: "rework" },
+		});
+		const auditResult = makeResult({
+			type: "audit",
+			exitCode: -1,
+			status: "awaiting",
+			auditParentType: "build",
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [buildResult, auditResult] };
+		scrambleManager.setAnimationConfig({ enabled: false, glitch: false });
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		const groupHeader = text.split("\n").find((l) => l.includes("audit-loop"));
+		expect(groupHeader).toBeDefined();
+		expect(groupHeader).toContain("○");
+		expect(groupHeader).toContain("cycle 1");
+		expect(groupHeader).toContain("audit-loop");
 	});
 });
 

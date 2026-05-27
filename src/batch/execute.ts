@@ -921,25 +921,34 @@ function groupRgMatchesByFile(content: string, sigMap: Record<string, string>): 
 	return out.join("\n");
 }
 
+function getErrCode(err: unknown): string | number | undefined {
+	if (err && typeof err === "object" && "code" in err) {
+		const code = (err as Record<string, unknown>).code;
+		if (typeof code === "string" || typeof code === "number") return code;
+	}
+	return undefined;
+}
+
 function execRg(args: string[], cwd: string, signal?: AbortSignal): Promise<string[]> {
 	return new Promise((resolve, reject) => {
 		const child = execFile("rg", args, { cwd, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
 			if (err) {
+				const code = getErrCode(err);
 				// ripgrep exits with code 1 when no matches are found
-				if ((err as any).code === 1) {
+				if (code === 1) {
 					resolve([]);
 					return;
 				}
-				if ((err as any).code === "ENOBUFS" || (err as any).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+				if (code === "ENOBUFS" || code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
 					reject(new Error("ripgrep output exceeded 10MB buffer limit. Use a more specific pattern or add max-count."));
 					return;
 				}
-				if ((err as any).code === "ENOENT") {
+				if (code === "ENOENT") {
 					reject(new Error("ripgrep (rg) binary not found. Please install ripgrep."));
 					return;
 				}
 				const stderrMsg = stderr?.trim() ? ` — ${stderr.trim()}` : "";
-				const codeInfo = (err as any).code ? ` (code: ${(err as any).code})` : "";
+				const codeInfo = code ? ` (code: ${code})` : "";
 				const msgInfo = err.message ? `: ${err.message}` : "";
 				reject(new Error(`ripgrep failed${codeInfo}${msgInfo}${stderrMsg}`));
 				return;
