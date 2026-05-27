@@ -1,4 +1,5 @@
 import type { Message } from "@earendil-works/pi-ai";
+import { logWarn } from "../config/log.js";
 import type { TraceStructuredOutput } from "../types/output.js";
 
 /**
@@ -30,7 +31,8 @@ export function extractTraceStructuredOutput(text: string): TraceStructuredOutpu
 				};
 			}
 		}
-	} catch {
+	} catch (e) {
+		logWarn(`[pi-agent-flow] Failed to parse trace structured output: ${e}`);
 		return undefined;
 	}
 	return undefined;

@@ -15,6 +15,7 @@
  */
 
 import type { Message } from "@earendil-works/pi-ai";
+import { logWarn } from "../config/log.js";
 import { formatBatchOpsSummary } from "../batch/summary.js";
 
 // WeakMap-based side tables to avoid polluting caller objects and survive frozen/sealed objects.
@@ -664,7 +665,8 @@ export function processFlowJsonLine(line: string, result: FlowResult): boolean {
 	let event: FlowEvent;
 	try {
 		event = JSON.parse(line) as FlowEvent;
-	} catch {
+	} catch (e) {
+		logWarn(`[pi-agent-flow] Failed to parse runner event JSON: ${e}`);
 		return false;
 	}
 

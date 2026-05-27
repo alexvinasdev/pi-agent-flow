@@ -7,6 +7,7 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { logWarn } from "../config/log.js";
 import { execFile } from "node:child_process";
 import { withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import {
@@ -180,7 +181,8 @@ export async function suggestSimilarFiles(
 			.sort((a, b) => a.dist - b.dist)
 			.slice(0, 3)
 			.map((c) => path.join(path.relative(cwd, dir), c.name));
-	} catch {
+	} catch (e) {
+		logWarn(`[pi-agent-flow] suggestSimilarFiles failed: ${e}`);
 		return [];
 	}
 }
@@ -416,7 +418,7 @@ export async function executeOperations(
 					}
 					await withFileMutationQueue(resolvedPath, async () => {
 						let writeStat;
-						try { writeStat = await fs.lstat(resolvedPath); } catch { /* path does not exist yet — safe to write */ }
+						try { writeStat = await fs.lstat(resolvedPath); } catch (e) { logWarn(`[pi-agent-flow] lstat failed for ${resolvedPath}: ${e}`); }
 						if (writeStat?.isDirectory()) {
 							throw new Error(`Cannot write to directory: ${op.p}. Provide a file path instead.`);
 						}
@@ -873,8 +875,8 @@ async function buildEnclosingSignatures(
 					sigMap[match] = enclosing.signature;
 				}
 			}
-		} catch {
-			// File not readable, skip
+		} catch (e) {
+			logWarn(`[pi-agent-flow] File not readable for signature map: ${e}`);
 		}
 	}
 	return sigMap;
@@ -947,7 +949,7 @@ function execRg(args: string[], cwd: string, signal?: AbortSignal): Promise<stri
 		});
 		if (signal) {
 			const onAbort = () => {
-				try { child.kill("SIGTERM"); } catch { /* already dead */ }
+				try { child.kill("SIGTERM"); } catch (e) { logWarn(`[pi-agent-flow] SIGTERM failed for child process: ${e}`); }
 				reject(new Error("Aborted"));
 			};
 			if (signal.aborted) {

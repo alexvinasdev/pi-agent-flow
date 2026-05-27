@@ -24,6 +24,7 @@ import {
 	executeBatchBash,
 } from "./batch-bash.js";
 import { appendDirectiveOnce } from "../steering/tool-utils.js";
+import { logWarn } from "../config/log.js";
 import { runWebOps } from "../tools/web-ops.js";
 
 // Re-export polling tool factory and tracker from batch-bash
@@ -247,7 +248,7 @@ function normalizeOp(raw: Record<string, unknown>): Record<string, unknown> {
 	// Map edits
 	let editsRaw = raw.e ?? raw.edits;
 	if (typeof editsRaw === "string") {
-		try { editsRaw = JSON.parse(editsRaw); } catch { /* ignore */ }
+		try { editsRaw = JSON.parse(editsRaw); } catch (e) { logWarn(`[pi-agent-flow] Failed to parse batch edits JSON: ${e}`); }
 	}
 	if (Array.isArray(editsRaw)) {
 		op.e = editsRaw.map((e: unknown) => {

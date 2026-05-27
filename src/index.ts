@@ -396,7 +396,7 @@ export default function (pi: ExtensionAPI) {
 		// bashTracker and its pending OS processes are discarded on restart.
 		// This is expected — child process state is not serializable.
 		if (bashTracker) {
-			try { bashTracker.abortAll(); } catch { /* best-effort */ }
+			try { bashTracker.abortAll(); } catch (e) { logWarn(`[pi-agent-flow] bashTracker.abortAll() failed on shutdown: ${e}`); }
 			bashTracker = undefined;
 		}
 	});
@@ -792,7 +792,7 @@ export default function (pi: ExtensionAPI) {
 		const shutdown = () => {
 			// First, abort any pending bash operations tracked by the batch tool.
 			if (bashTracker) {
-				try { bashTracker.abortAll(); } catch { /* best-effort */ }
+				try { bashTracker.abortAll(); } catch (e) { logWarn(`[pi-agent-flow] bashTracker.abortAll() failed on signal: ${e}`); }
 			}
 			terminateAllChildGroups();
 			shutdownWakeup();

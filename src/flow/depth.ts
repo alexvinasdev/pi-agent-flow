@@ -60,7 +60,8 @@ export function parseFlowStack(raw: unknown): string[] | null {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(raw);
-	} catch {
+	} catch (e) {
+		logWarn(`[pi-agent-flow] Failed to parse depth JSON: ${e}`);
 		return null;
 	}
 

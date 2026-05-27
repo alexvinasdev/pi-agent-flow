@@ -1,4 +1,5 @@
 import { appendDirectiveOnce } from "../steering/tool-utils.js";
+import { logWarn } from "../config/log.js";
 import { compressOutput } from "./shell-compress.js";
 
 /**
@@ -125,7 +126,8 @@ export class BashProcessTracker {
 				const { stdout: compressedStdout, stderr: compressedStderr } = compressOutput(rp.command, rawStdout, rawStderr);
 				stdout = truncateBashOutput(compressedStdout);
 				stderr = truncateBashOutput(compressedStderr);
-			} catch {
+			} catch (e) {
+				logWarn(`[pi-agent-flow] compressOutput failed, using raw output: ${e}`);
 				stdout = truncateBashOutput(rp.stdoutChunks.join(""));
 				stderr = truncateBashOutput(rp.stderrChunks.join(""));
 			}
@@ -157,7 +159,8 @@ export class BashProcessTracker {
 				const { stdout: compressedStdout, stderr: compressedStderr } = compressOutput(rp.command, rawStdout, rawStderr);
 				stdout = truncateBashOutput(compressedStdout);
 				stderr = truncateBashOutput(compressedStderr) || err.message;
-			} catch {
+			} catch (e) {
+				logWarn(`[pi-agent-flow] compressOutput failed, using raw output: ${e}`);
 				stdout = truncateBashOutput(rp.stdoutChunks.join(""));
 				stderr = truncateBashOutput(rp.stderrChunks.join("")) || err.message;
 			}
@@ -224,8 +227,8 @@ export class BashProcessTracker {
 		try {
 			rp.abortController.abort();
 			rp.proc.kill("SIGTERM");
-		} catch {
-			/* already dead */
+		} catch (e) {
+			logWarn(`[pi-agent-flow] Failed to kill bash process: ${e}`);
 		}
 	}
 

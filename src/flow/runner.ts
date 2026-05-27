@@ -24,6 +24,7 @@ import { parseSharedContext } from "../core2/snapshot.js";
 import { extractStructuredOutput, generateCommandsFromHistory } from "../snapshot/structured-output.js";
 import { computeInitialContextTokens, mergeStreamingContextTokens } from "../tui/context-display.js";
 import { logWarn, logError } from '../config/log.js';
+import { atomicWriteFileSync } from "../io/atomic-write.js";
 import { DEFAULT_COMPLEXITY, getComplexityTimeoutMs, type Complexity } from "./complexity.js";
 import type { GoalContext } from "./types.js";
 
@@ -69,8 +70,8 @@ let pipelineVersion = "0.0.0";
 try {
 	const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
 	pipelineVersion = pkg.version ?? "0.0.0";
-} catch {
-	/* best-effort: fallback to 0.0.0 if package.json is missing or malformed */
+} catch (err) {
+	logWarn(`[pi-agent-flow] Failed to read package.json: ${err}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -102,8 +103,9 @@ export function terminateAllChildGroups(): void {
 	for (const pid of pids) {
 		try {
 			process.kill(-pid, "SIGTERM");
-		} catch {
-			try { process.kill(pid, "SIGTERM"); } catch { /* gone */ }
+		} catch (e) {
+			logWarn(`[pi-agent-flow] process.kill(-pid, SIGTERM) failed: ${e}`);
+			try { process.kill(pid, "SIGTERM"); } catch (e2) { logWarn(`[pi-agent-flow] SIGTERM failed for child group ${pid}: ${e2}`); }
 		}
 	}
 	// Hard kill after timeout
@@ -111,8 +113,9 @@ export function terminateAllChildGroups(): void {
 		for (const pid of pids) {
 			try {
 				process.kill(-pid, "SIGKILL");
-			} catch {
-				try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
+			} catch (e) {
+				logWarn(`[pi-agent-flow] process.kill(-pid, SIGKILL) failed: ${e}`);
+				try { process.kill(pid, "SIGKILL"); } catch (e2) { logWarn(`[pi-agent-flow] SIGKILL failed for child group ${pid}: ${e2}`); }
 			}
 		}
 		runningChildGroups.clear();
@@ -208,13 +211,6 @@ function makeUniqueDumpTxtPath(mdPath: string): string {
 	return mdPath.replace(/\.md$/, ".txt");
 }
 
-function atomicWriteFileSync(targetPath: string, data: string): void {
-	const dir = path.dirname(targetPath);
-	const tmpPath = path.join(dir, `.tmp-${path.basename(targetPath)}.${Date.now()}`);
-	fs.writeFileSync(tmpPath, data, { encoding: "utf-8", mode: 0o600 });
-	fs.renameSync(tmpPath, targetPath);
-}
-
 function parseSessionSnapshotInfo(jsonl: string | null): { sessionId?: string; firstUserText?: string } {
 	const result: { sessionId?: string; firstUserText?: string } = {};
 	if (!jsonl) return result;
@@ -248,8 +244,8 @@ function parseSessionSnapshotInfo(jsonl: string | null): { sessionId?: string; f
 					}
 				}
 			}
-		} catch {
-			/* ignore non-JSON lines */
+		} catch (e) {
+			logWarn(`[pi-agent-flow] Failed to parse JSON line in session snapshot: ${e}`);
 		}
 	}
 	return result;
@@ -300,7 +296,7 @@ function cleanupStaleDumps(dumpPath: string, maxAgeHours = 168): void {
 					fs.unlinkSync(entryPath);
 					deleted++;
 				}
-			} catch { /* ignore per-entry errors */ }
+			} catch (e) { logWarn(`[pi-agent-flow] Failed to delete stale dump ${entryPath}: ${e}`); }
 		}
 		if (deleted > 0) {
 			logError(`[pi-agent-flow] Cleaned ${deleted} stale dump file(s) from ${dir}`);
@@ -338,13 +334,13 @@ function cleanupStaleDebugDumps(cwd: string, maxAgeHours = 168): void {
 							fs.unlinkSync(filePath);
 							deleted++;
 						}
-					} catch { /* ignore per-file errors */ }
+					} catch (e) { logWarn(`[pi-agent-flow] Failed to delete stale debug file ${filePath}: ${e}`); }
 				}
 				// Remove empty session directories
 				if (fs.readdirSync(sessionDir).length === 0) {
 					fs.rmdirSync(sessionDir);
 				}
-			} catch { /* ignore per-directory errors */ }
+			} catch (e) { logWarn(`[pi-agent-flow] Failed to clean stale debug dir ${sessionDir}: ${e}`); }
 		}
 		if (deleted > 0) {
 			logWarn(`[pi-agent-flow] Cleaned ${deleted} stale debug file(s) from ${baseDir}`);
@@ -367,8 +363,8 @@ function writeReminderFile(reminderFilePath: string | null, message: string): vo
 	if (!reminderFilePath) return;
 	try {
 		fs.writeFileSync(reminderFilePath, message + "\n", { encoding: "utf-8", flag: "a" });
-	} catch {
-		/* best-effort */
+	} catch (err) {
+		logWarn(`[pi-agent-flow] Failed to write reminder file: ${err}`);
 	}
 }
 
@@ -895,7 +891,7 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 						const srcMtime = fs.statSync(path.join(srcDir, srcFile)).mtimeMs;
 						const distMtime = fs.statSync(path.join(distDir, distFile)).mtimeMs;
 						return srcMtime > distMtime;
-					} catch { return false; }
+					} catch (e) { logWarn(`[pi-agent-flow] checkStale failed for ${srcFile}: ${e}`); return false; }
 				};
 				if (checkStale("core2/snapshot.ts", "../core2/snapshot.js") || checkStale("flow/runner.ts", "runner.js")) {
 					logWarn("⚠️ Source newer than dist — run npm run build for accurate dumps");
@@ -937,10 +933,10 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 			const endStdin = () => {
 				if (stdinEnded) return;
 				stdinEnded = true;
-				try { proc.stdin.end(); } catch { /* ignore */ }
+				try { proc.stdin.end(); } catch (e) { logWarn(`[pi-agent-flow] Failed to end child stdin: ${e}`); }
 			};
-			proc.stdin.on("error", () => {
-				/* ignore broken pipe on fast exits */
+			proc.stdin.on("error", (err) => {
+				logWarn(`[pi-agent-flow] Child stdin error: ${err}`);
 			});
 			proc.stdin.end();
 
@@ -988,10 +984,10 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 				}
 
 				// Kill the entire process group (negative PID).
-				if (proc.pid === undefined) { proc.kill("SIGTERM"); } else { try { process.kill(-proc.pid, "SIGTERM"); } catch { proc.kill("SIGTERM"); } }
+				if (proc.pid === undefined) { proc.kill("SIGTERM"); } else { try { process.kill(-proc.pid, "SIGTERM"); } catch (e) { logWarn(`[pi-agent-flow] process.kill(-proc.pid, SIGTERM) failed: ${e}`); proc.kill("SIGTERM"); } }
 				const sigkillTimer = setTimeout(() => {
 					if (!didClose) {
-						if (proc.pid === undefined) { proc.kill("SIGKILL"); } else { try { process.kill(-proc.pid, "SIGKILL"); } catch { proc.kill("SIGKILL"); } }
+						if (proc.pid === undefined) { proc.kill("SIGKILL"); } else { try { process.kill(-proc.pid, "SIGKILL"); } catch (e) { logWarn(`[pi-agent-flow] process.kill(-proc.pid, SIGKILL) failed: ${e}`); proc.kill("SIGKILL"); } }
 					}
 				}, SIGKILL_TIMEOUT_MS);
 				sigkillTimer.unref();

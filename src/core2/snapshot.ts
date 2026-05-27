@@ -8,6 +8,7 @@
 
 import { stripDirectives } from "../steering/tool-utils.js";
 import type { FlowTier } from "../flow/agents.js";
+import { logWarn } from "../config/log.js";
 
 export interface SessionSnapshotSource {
 	getHeader: () => unknown;
@@ -640,7 +641,8 @@ function maybeStripBatchBodies(line: string): string {
 	let entry: Record<string, unknown>;
 	try {
 		entry = JSON.parse(line) as Record<string, unknown>;
-	} catch {
+	} catch (e) {
+		logWarn(`[pi-agent-flow] Failed to parse JSONL line in snapshot: ${e}`);
 		return line;
 	}
 
@@ -862,8 +864,8 @@ export function parseSharedContext(snapshotJsonl: string | null): SharedContext 
 					}
 				}
 			}
-		} catch {
-			// skip invalid lines
+		} catch (e) {
+			logWarn(`[pi-agent-flow] Skipping invalid JSONL line in snapshot: ${e}`);
 		}
 	}
 	if (messageCount === 0) return undefined;
