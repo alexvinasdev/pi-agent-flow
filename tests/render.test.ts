@@ -15,6 +15,7 @@ import {
 import { renderFlowCall, renderFlowResult, renderSingleFlowResult, resetAnonymousFlowIdCounter, reconstructHeader } from "../src/tui/render.js";
 import { DEFAULT_FLOW_COLORS } from "../src/tui/flow-colors.js";
 import { scrambleManager, DynamicScrambleText } from "../src/tui/scramble/index.js";
+import { beginFlowLiveSession, endFlowLiveSession } from "../src/tui/flow-live-state.js";
 import { emptyFlowUsage, type SingleResult, type FlowDetails } from "../src/types/flow.js";
 import type { Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Container } from "@earendil-works/pi-tui";
@@ -756,13 +757,19 @@ describe("activity panel rendering", () => {
 		expect(text).not.toContain("(3)");
 	});
 
-	it("renders ghost dashboard during zero state", () => {
+	it("renders boot-phase dashboard during zero state", () => {
+		beginFlowLiveSession("ghost-boot-1", {
+			intent: "Refactor the auth module",
+			aim: "Refactor auth module",
+			flowType: "code",
+		});
 		const rendered = renderFlowResult(
-			{ content: [{ type: "text", text: "Starting..." }], details: undefined },
+			{ content: [{ type: "text", text: "Starting..." }], details: undefined, _toolCallId: "ghost-boot-1" },
 			false,
 			makeTheme(),
-			{ flow: [{ type: "code", intent: "Refactor the auth module", aim: "Refactor auth module" }] },
+			{ toolCallId: "ghost-boot-1", flow: [{ type: "code", intent: "Refactor the auth module", aim: "Refactor auth module" }] },
 		);
+		endFlowLiveSession("ghost-boot-1");
 		const text = extractText(rendered);
 		const headerLine = text.split("\n")[0];
 		// Header is scrambled on first render for in-progress flows
@@ -773,13 +780,19 @@ describe("activity panel rendering", () => {
 		expect(text).toContain("└─ cmd ▸");
 	});
 
-	it("suppresses aim line in ghost when aim is empty string", () => {
+	it("suppresses aim line in boot phase when aim is empty string", () => {
+		beginFlowLiveSession("ghost-boot-2", {
+			intent: "Read file",
+			aim: "",
+			flowType: "trace",
+		});
 		const rendered = renderFlowResult(
-			{ content: [{ type: "text", text: "Starting..." }], details: undefined },
+			{ content: [{ type: "text", text: "Starting..." }], details: undefined, _toolCallId: "ghost-boot-2" },
 			false,
 			makeTheme(),
-			{ flow: [{ type: "trace", intent: "Read file", aim: "" }] },
+			{ toolCallId: "ghost-boot-2", flow: [{ type: "trace", intent: "Read file", aim: "" }] },
 		);
+		endFlowLiveSession("ghost-boot-2");
 		const text = extractText(rendered);
 		expect(text).not.toContain("aim ▸");
 		expect(text).toContain("└─ cmd ▸");

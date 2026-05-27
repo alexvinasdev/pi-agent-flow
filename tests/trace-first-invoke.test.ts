@@ -14,7 +14,7 @@ import { scrambleManager } from "../src/tui/scramble/index.js";
 import { stripAnsi } from "../src/tui/render-utils.js";
 import { emptyFlowUsage } from "../src/types/flow.js";
 import { formatContextLabel } from "../src/tui/render-utils.js";
-import { getFlowRenderBootstrap, setFlowRenderBootstrap } from "../src/tui/flow-render-bootstrap.js";
+import { beginFlowLiveSession, getFlowLiveState } from "../src/tui/flow-live-state.js";
 
 vi.mock("../src/flow/runner.js", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("../src/flow/runner.js")>();
@@ -187,11 +187,12 @@ describe("trace first invoke context header", () => {
 
 	it("bootstrap ghost render shows positive context without ----- before runFlow onUpdate", () => {
 		const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
-		setFlowRenderBootstrap("call-ghost", {
-			sharedContext: { totalTokens: 10_000, maxContextTokens: 260_000 },
+		beginFlowLiveSession("call-ghost", {
+			sharedContext: { totalTokens: 10_000 },
+			intent: "read",
 			model: "fireworks/kimi-k2p6-turbo",
 			maxContextTokens: 260_000,
-			contextTokens: 10_000,
+			flowType: "trace",
 		});
 		const rendered = renderFlowResult(
 			{ content: [{ type: "text", text: "" }] },
@@ -203,9 +204,9 @@ describe("trace first invoke context header", () => {
 			},
 		);
 		const header = extractHeader(rendered);
-		expect(header).toMatch(/10\.0k/);
+		expect(header).toMatch(/20\.0k/);
 		expect(header).not.toContain("-----/");
-		expect(getFlowRenderBootstrap("call-ghost")?.contextTokens).toBe(10_000);
+		expect(getFlowLiveState("call-ghost")?.contextTokens).toBeGreaterThan(10_000);
 	});
 
 	it("second invoke uses forked sharedContext totalTokens in header", async () => {
@@ -228,7 +229,7 @@ describe("trace first invoke context header", () => {
 		const theme = { fg: (_c: string, t: string) => t, bg: (_c: string, t: string) => t, bold: (t: string) => t };
 
 		vi.mocked(runFlow).mockImplementation(async (opts) => {
-			const seed = getFlowRenderBootstrap("call-second")?.contextTokens ?? 0;
+			const seed = getFlowLiveState("call-second")?.contextTokens ?? 0;
 			opts.onUpdate?.({
 				content: [{ type: "text", text: "(running...)" }],
 				details: {

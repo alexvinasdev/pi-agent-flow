@@ -22,7 +22,7 @@ import {
 } from "../types/flow.js";
 import { parseSharedContext } from "../core2/snapshot.js";
 import { extractStructuredOutput, generateCommandsFromHistory } from "../snapshot/structured-output.js";
-import { setLiveText } from '../tui/scramble/index.js';
+import { computeInitialContextTokens, mergeStreamingContextTokens } from "../tui/context-display.js";
 import { logWarn, logError } from '../config/log.js';
 import { DEFAULT_COMPLEXITY, getComplexityTimeoutMs, type Complexity } from "./complexity.js";
 import type { GoalContext } from "./types.js";
@@ -139,7 +139,7 @@ function mergeStreamingUsage(
 		...actual,
 		...(estimatedOutputTokens > 0 ? { output: Math.max(actual.output, estimatedOutputTokens) } : {}),
 		...(ctxEstimate > 0 || actual.contextTokens > 0
-			? { contextTokens: Math.max(actual.contextTokens, ctxEstimate) }
+			? { contextTokens: mergeStreamingContextTokens(actual, ctxEstimate) }
 			: {}),
 		// Show the live EMA value so the dashboard can rise and fall smoothly.
 		...(smoothedTps > 0 ? { smoothedTps } : {}),
@@ -601,6 +601,8 @@ export interface RunFlowOptions {
 	model?: string;
 	/** Abort signal for cancellation. */
 	signal?: AbortSignal;
+	/** Parent tool call id — attached to every partial for host render state. */
+	toolCallId?: string;
 	/** Streaming update callback. */
 	onUpdate?: FlowUpdateCallback;
 	/** Factory to wrap results into FlowDetails. */
@@ -650,6 +652,7 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 		signal,
 		onUpdate,
 		makeDetails,
+		toolCallId,
 	} = opts;
 
 	const normalizedFlowName = flowName.toLowerCase();
@@ -677,7 +680,7 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 	const resolvedModel = model ?? flow.model ?? inheritedCliArgs.fallbackModel;
 	const resolvedMaxContextTokens = opts.maxContextTokens ?? inheritedCliArgs.maxContextTokens;
 	const sharedContext = forkSessionSnapshotJsonl ? parseSharedContext(forkSessionSnapshotJsonl) : undefined;
-	const initialContextTokens = sharedContext?.totalTokens || 0;
+	const initialContextTokens = computeInitialContextTokens(sharedContext, intent);
 
 	const result: SingleResult = {
 		type: normalizedFlowName,
@@ -733,6 +736,7 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 				},
 			],
 			details: makeDetails([{ ...result, usage: mergedUsage, streamingText: liveStreamingText || undefined }]),
+			...(toolCallId ? { _toolCallId: toolCallId } : {}),
 		});
 	};
 
@@ -788,9 +792,7 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 		const promptIndex = piArgs.indexOf("-p");
 		const prompt = promptIndex >= 0 ? piArgs[promptIndex + 1] : "";
 
-		// Estimate the prompt overhead for the first turn and add it to the initial context tokens.
-		const promptTokensEstimate = prompt ? Math.floor(prompt.length / 4) : 0;
-		result.usage.contextTokens = initialContextTokens + promptTokensEstimate;
+		result.usage.contextTokens = computeInitialContextTokens(sharedContext, intent, prompt);
 		const ctxState = getCtxState(result);
 		ctxState.baseline = result.usage.contextTokens;
 

@@ -11,11 +11,8 @@ import { setupNotify } from "./notify/notify.js";
 import { discoverFlows, getFlowTier, type FlowConfig, type FlowTier } from "./flow/agents.js";
 import { getInheritedCliArgs } from "./snapshot/cli-args.js";
 import { renderFlowCall, renderFlowResult } from "./tui/render.js";
-import {
-	clearFlowRenderBootstrap,
-	estimateForkContextSeed,
-	setFlowRenderBootstrap,
-} from "./tui/flow-render-bootstrap.js";
+import { beginFlowLiveSession, endFlowLiveSession } from "./tui/flow-live-state.js";
+import { wrapFlowOnUpdate } from "./flow/flow-live.js";
 import { DEFAULT_FLOW_COLORS } from "./tui/flow-colors.js";
 import { terminateAllChildGroups } from "./flow/runner.js";
 import { executeFlows } from "./flow/executor.js";
@@ -620,10 +617,12 @@ export default function (pi: ExtensionAPI) {
 				const sharedContext = parseSharedContext(forkSessionSnapshotJsonl);
 				const makeDetails = makeFlowDetailsFactory(discovery.projectFlowsDir, sharedContext);
 
-				const firstFlowIntent = params.flow[0]?.intent ?? "";
-				setFlowRenderBootstrap(toolCallId, {
+				const firstFlow = params.flow[0];
+				beginFlowLiveSession(toolCallId, {
 					sharedContext,
-					contextTokens: estimateForkContextSeed(sharedContext, firstFlowIntent),
+					intent: firstFlow?.intent ?? "",
+					aim: firstFlow?.aim,
+					flowType: firstFlow?.type,
 				});
 
 				let activeGoal = getGoalForSession(ctx.cwd, sessionRegistry.getSessionId(ctx.cwd));
@@ -666,7 +665,7 @@ export default function (pi: ExtensionAPI) {
 							debugMode: resolved.debugMode,
 							defaultComplexity: resolved.defaultComplexity,
 							signal,
-							onUpdate,
+							onUpdate: wrapFlowOnUpdate(toolCallId, onUpdate),
 							makeDetails,
 							getFlag: (name: string) => name === "flow-mode" ? resolved!.activeRuntimeFlowMode : pi.getFlag(name),
 							tierOverrideResolver: getTierOverride,
@@ -701,7 +700,7 @@ export default function (pi: ExtensionAPI) {
 						params.auditLoop ?? 0,
 					);
 				} finally {
-					clearFlowRenderBootstrap(toolCallId);
+					endFlowLiveSession(toolCallId);
 				}
 
 				if (result.failed) {

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { runFlow, getOptimizedTools, type RunFlowOptions } from "../src/flow/runner.js";
+import { computeInitialContextTokens } from "../src/tui/context-display.js";
 import type { FlowConfig } from "../src/flow/agents.js";
 import type { FlowDetails } from "../src/types/flow.js";
 import * as childProcess from "node:child_process";
@@ -1598,11 +1599,11 @@ describe("acceptance field propagation", () => {
 		const spawnCall = vi.mocked(childProcess.spawn).mock.calls[0];
 		const args = spawnCall[1] as string[];
 		const prompt = args[args.indexOf("-p") + 1];
-		const estimatedPromptTokens = Math.floor(prompt.length / 4);
+		const expectedContext = computeInitialContextTokens(undefined, "Test intent", prompt);
 
 		expect(contextUpdates.length).toBeGreaterThan(0);
-		expect(contextUpdates[0]).toBeGreaterThan(0);
-		expect(result.usage.contextTokens).toBe(estimatedPromptTokens);
+		expect(contextUpdates[0]).toBe(expectedContext);
+		expect(result.usage.contextTokens).toBe(expectedContext);
 	});
 
 	it("streams contextTokens growth during text deltas", async () => {
@@ -1672,14 +1673,14 @@ describe("acceptance field propagation", () => {
 		const spawnCall = vi.mocked(childProcess.spawn).mock.calls[0];
 		const args = spawnCall[1] as string[];
 		const prompt = args[args.indexOf("-p") + 1];
-		const estimatedPromptTokens = Math.floor(prompt.length / 4);
+		const expectedContext = computeInitialContextTokens(undefined, "Test intent", prompt);
 
 		// Simulate process exit
 		mockProc.stdout.emit("data", Buffer.from('{"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"done"}]}}\n'));
 		mockProc.emit("close", 0);
 
 		const result = await promise;
-		expect(result.usage.contextTokens).toBe(estimatedPromptTokens);
+		expect(result.usage.contextTokens).toBe(expectedContext);
 	});
 });
 

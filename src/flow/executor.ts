@@ -25,6 +25,7 @@ import { normalizeFlowModeName, resolveFlowModelCandidates, resolveModelContextW
 import { getComplexityTimeoutMs, resolveComplexity, getImpliedAuditLoop, type Complexity } from "./complexity.js";
 import { setFlowComplete } from "../notify/notify-state.js";
 import { setLiveText, clearLiveText } from '../tui/scramble/index.js';
+import { publishFlowLiveText, publishFlowLiveTextAtIndex } from './flow-live.js';
 import { logWarn } from '../config/log.js';
 import { markFlowCompleted } from '../flow/index.js';
 import type { GoalContext } from '../flow/types.js';
@@ -352,14 +353,16 @@ async function executeSingleFlow(
 			tools: item._childTools,
 			preDispatchResults: item.preDispatchResults,
 			signal,
+			toolCallId,
 			onUpdate: (partial) => {
 				if (partial.details?.results[0]) {
 					const previous = allResults[resultIndex];
 					allResults[resultIndex] = partial.details.results[0];
 					preserveMetadata(allResults[resultIndex], previous);
 					const flowText = partial.content?.[0]?.text;
-					if (flowText !== undefined) {
-						setLiveText(`${toolCallId || 'collapsed'}#${resultIndex}`, flowText);
+					if (flowText !== undefined && toolCallId) {
+						publishFlowLiveTextAtIndex(toolCallId, resultIndex, flowText);
+					} else if (flowText !== undefined) {
 						setLiveText(`collapsed#${resultIndex}`, flowText);
 					}
 					emitProgress(partial.content?.[0]?.text);
@@ -888,14 +891,21 @@ export async function executeFlows(
 		const text = streamingText ?? activeStreamingText ?? "";
 
 		// Update live text store FIRST — always
-		const key = toolCallId || 'collapsed';
-		setLiveText(key, text);
-		setLiveText('collapsed', text);
-		for (let i = 0; i < allResults.length; i++) {
-			const r = allResults[i];
-			if (r.streamingText) {
-				setLiveText(`${key}#${i}`, r.streamingText);
-				setLiveText(`collapsed#${i}`, r.streamingText);
+		if (toolCallId) {
+			publishFlowLiveText(toolCallId, text);
+			for (let i = 0; i < allResults.length; i++) {
+				const r = allResults[i];
+				if (r.streamingText) {
+					publishFlowLiveTextAtIndex(toolCallId, i, r.streamingText);
+				}
+			}
+		} else {
+			setLiveText("collapsed", text);
+			for (let i = 0; i < allResults.length; i++) {
+				const r = allResults[i];
+				if (r.streamingText) {
+					setLiveText(`collapsed#${i}`, r.streamingText);
+				}
 			}
 		}
 

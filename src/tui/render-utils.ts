@@ -114,23 +114,11 @@ export function formatCountdownRemaining(deadlineAtMs?: number): string | undefi
 	return formatCountdown(remaining);
 }
 
-/**
- * Resolve the context token count to show in flow/trace headers.
- * Prefers live flow usage, then forked shared-context snapshot, then a coarse
- * fallback from per-turn input+output when providers omit totalTokens.
- */
-export function resolveDisplayContextTokens(
-	usage: Pick<UsageStats, "contextTokens" | "input" | "output">,
-	sharedContext?: { totalTokens: number },
-): number {
-	const fromUsage = usage.contextTokens || 0;
-	const fromShared = sharedContext?.totalTokens || 0;
-	let ctx = Math.max(fromShared, fromUsage);
-	if (ctx <= 0 && (usage.input > 0 || usage.output > 0)) {
-		ctx = usage.input + usage.output;
-	}
-	return ctx;
-}
+export {
+	computeInitialContextTokens,
+	resolveDisplayContextTokens,
+	mergeStreamingContextTokens,
+} from "./context-display.js";
 
 export function formatContextLabel(ctxTokens: number, maxCtxTokens?: number): string {
 	const current = formatFixedTokens(Math.max(0, ctxTokens)).trim();

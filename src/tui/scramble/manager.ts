@@ -113,6 +113,10 @@ function processLine(state: LineState, newText: string, now: number, lineKey?: L
 
 // ---------------------------------------------------------------------------
 // ScrambleStateManager
+//
+// Header metrics (TPS, context): use updateHeaderMetric() once per render tick.
+// First ctx paint skips flash (staticLine) to avoid a bogus glitch; TPS uses
+// hysteresis + cooldown (TPS_HYSTERESIS_*, TPS_FLASH_COOLDOWN_MS).
 // ---------------------------------------------------------------------------
 
 function createLineState(): LineState {
@@ -702,79 +706,38 @@ export class ScrambleStateManager {
 	}
 
 	// -----------------------------------------------------------------------
-	// TPS flash
+	// Header metrics (TPS + context) — single entry per render tick
 	// -----------------------------------------------------------------------
 
-	updateTps(id: string, tpsText: string, now: number, isComplete: boolean = false, staticLine: boolean = false): string {
-		if (!this.animationConfig.enabled) return tpsText;
-		if (!tpsText || tpsText.trim() === '-') return tpsText;
-		if (isComplete) {
-			const s = this.tpsState.get(id);
-			if (!s) return tpsText;
-		}
-		let state = this.tpsState.get(id);
-		const isFirstCall = !state;
-		if (!state) {
-			state = createValueFlashState();
-			state.prev = tpsText;
-			state.lastValueChangeTime = now;
-			this.tpsState.set(id, state);
-		}
-		if (!isComplete && state.completed) {
-			state.completed = false;
-			state.prev = '';
-			state.glitchQueue = [];
-			state.startTime = 0;
-			state.lastGlitchTime = 0;
-			state.lastFlashTime = 0;
-		}
-		if (isComplete) {
-			state.completed = true;
-			state.glitchQueue = [];
-		}
-		if (state.completed) return tpsText;
-		const cooldownElapsed = now - state.lastFlashTime >= TPS_FLASH_COOLDOWN_MS;
-		if (state.prev !== tpsText) {
-			let shouldFlash = staticLine ? state.startTime === 0 : true;
-			const prevVal = parseFloat(state.prev);
-			const newVal = parseFloat(tpsText);
-			if (!isNaN(prevVal) && !isNaN(newVal) && prevVal !== 0) {
-				const deltaPct = Math.abs(newVal - prevVal) / prevVal;
-				const timeSinceLastChange = state.lastValueChangeTime > 0 ? now - state.lastValueChangeTime : 0;
-				shouldFlash = deltaPct > TPS_HYSTERESIS_PCT || timeSinceLastChange > TPS_HYSTERESIS_MS;
-			}
-			state.lastValueChangeTime = now;
-			if (shouldFlash && cooldownElapsed) {
-				this._setupValueFlash(state, tpsText, now);
-				state.lastFlashTime = now;
-			}
-			state.prev = tpsText;
-		}
-		if (isFirstCall && staticLine && state.startTime === 0 && cooldownElapsed) {
-			this._setupValueFlash(state, tpsText, now);
-			state.lastFlashTime = now;
-		}
-		return this._renderValueFlash(state, tpsText, now);
-	}
+	updateHeaderMetric(
+		id: string,
+		kind: "tps" | "ctx",
+		value: string,
+		now: number,
+		isComplete: boolean = false,
+		staticLine: boolean = false,
+	): string {
+		if (!this.animationConfig.enabled) return value;
+		if (!value || value.trim() === "-" || value.trim() === "") return value;
 
-	updateCtx(id: string, ctxText: string, now: number, isComplete: boolean = false, staticLine: boolean = false): string {
-		if (!this.animationConfig.enabled) return ctxText;
-		if (!ctxText || ctxText.trim() === "-") return ctxText;
+		const map = kind === "tps" ? this.tpsState : this.ctxState;
 		if (isComplete) {
-			const s = this.ctxState.get(id);
-			if (!s) return ctxText;
+			const s = map.get(id);
+			if (!s) return value;
 		}
-		let state = this.ctxState.get(id);
+
+		let state = map.get(id);
 		const isFirstCall = !state;
 		if (!state) {
 			state = createValueFlashState();
-			state.prev = ctxText;
+			state.prev = value;
 			state.lastValueChangeTime = now;
-			this.ctxState.set(id, state);
-			if (staticLine) {
-				return ctxText;
+			map.set(id, state);
+			if (kind === "ctx" && staticLine) {
+				return value;
 			}
 		}
+
 		if (!isComplete && state.completed) {
 			state.completed = false;
 			state.prev = "";
@@ -787,29 +750,48 @@ export class ScrambleStateManager {
 			state.completed = true;
 			state.glitchQueue = [];
 		}
-		if (state.completed) return ctxText;
+		if (state.completed) return value;
+
 		const cooldownElapsed = now - state.lastFlashTime >= TPS_FLASH_COOLDOWN_MS;
-		if (state.prev !== ctxText) {
+		if (state.prev !== value) {
 			let shouldFlash = staticLine ? state.startTime === 0 : true;
-			const prevNum = parseFloat(state.prev.replace(/[kM]/g, ""));
-			const newNum = parseFloat(ctxText.replace(/[kM]/g, ""));
-			if (!isNaN(prevNum) && !isNaN(newNum) && prevNum !== 0) {
-				const deltaPct = Math.abs(newNum - prevNum) / prevNum;
-				const timeSinceLastChange = state.lastValueChangeTime > 0 ? now - state.lastValueChangeTime : 0;
-				shouldFlash = deltaPct > TPS_HYSTERESIS_PCT || timeSinceLastChange > TPS_HYSTERESIS_MS;
+			if (kind === "tps") {
+				const prevVal = parseFloat(state.prev);
+				const newVal = parseFloat(value);
+				if (!isNaN(prevVal) && !isNaN(newVal) && prevVal !== 0) {
+					const deltaPct = Math.abs(newVal - prevVal) / prevVal;
+					const timeSinceLastChange = state.lastValueChangeTime > 0 ? now - state.lastValueChangeTime : 0;
+					shouldFlash = deltaPct > TPS_HYSTERESIS_PCT || timeSinceLastChange > TPS_HYSTERESIS_MS;
+				}
+			} else {
+				const prevNum = parseFloat(state.prev.replace(/[kM]/g, ""));
+				const newNum = parseFloat(value.replace(/[kM]/g, ""));
+				if (!isNaN(prevNum) && !isNaN(newNum) && prevNum !== 0) {
+					const deltaPct = Math.abs(newNum - prevNum) / prevNum;
+					const timeSinceLastChange = state.lastValueChangeTime > 0 ? now - state.lastValueChangeTime : 0;
+					shouldFlash = deltaPct > TPS_HYSTERESIS_PCT || timeSinceLastChange > TPS_HYSTERESIS_MS;
+				}
 			}
 			state.lastValueChangeTime = now;
 			if (shouldFlash && cooldownElapsed) {
-				this._setupValueFlash(state, ctxText, now);
+				this._setupValueFlash(state, value, now);
 				state.lastFlashTime = now;
 			}
-			state.prev = ctxText;
+			state.prev = value;
 		}
 		if (isFirstCall && staticLine && state.startTime === 0 && cooldownElapsed) {
-			this._setupValueFlash(state, ctxText, now);
+			this._setupValueFlash(state, value, now);
 			state.lastFlashTime = now;
 		}
-		return this._renderValueFlash(state, ctxText, now);
+		return this._renderValueFlash(state, value, now);
+	}
+
+	updateTps(id: string, tpsText: string, now: number, isComplete = false, staticLine = false): string {
+		return this.updateHeaderMetric(id, "tps", tpsText, now, isComplete, staticLine);
+	}
+
+	updateCtx(id: string, ctxText: string, now: number, isComplete = false, staticLine = false): string {
+		return this.updateHeaderMetric(id, "ctx", ctxText, now, isComplete, staticLine);
 	}
 
 	// -----------------------------------------------------------------------

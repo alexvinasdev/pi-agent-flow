@@ -10,7 +10,7 @@ import { scrambleManager } from "../src/tui/scramble/index.js";
 import { emptyFlowUsage, type FlowDetails, type SingleResult } from "../src/types/flow.js";
 import { runFlow, type RunFlowOptions } from "../src/flow/runner.js";
 import { parseSharedContext } from "../src/core2/snapshot.js";
-import { setFlowRenderBootstrap } from "../src/tui/flow-render-bootstrap.js";
+import { beginFlowLiveSession } from "../src/tui/flow-live-state.js";
 import { stripAnsi } from "../src/tui/render-utils.js";
 import type { FlowConfig } from "../src/flow/agents.js";
 
@@ -61,21 +61,23 @@ function makeMockProcess() {
 }
 
 describe("render context pipeline", () => {
-	it("first paint with bootstrap shows context ratio not dashes", () => {
-		const bootstrap = {
-			sharedContext: undefined,
-			model: "fireworks/kimi-k2p6-turbo",
-			maxContextTokens: 260_000,
-			contextTokens: 12_000,
-		};
-		setFlowRenderBootstrap("call-bootstrap", bootstrap);
+	it("first paint with live boot state shows context ratio not dashes", () => {
+		const model = "fireworks/kimi-k2p6-turbo";
+		const maxContextTokens = 260_000;
+		beginFlowLiveSession("call-bootstrap", {
+			sharedContext: { totalTokens: 2000 },
+			intent: "read files",
+			model,
+			maxContextTokens,
+			flowType: "trace",
+		});
 		const rendered = renderFlowResult(
 			{ content: [{ type: "text", text: "(starting...)" }], _toolCallId: "call-bootstrap" } as any,
 			false,
 			{ fg: (_c, t) => t, bg: (_c, t) => t, bold: (t) => t },
 			{
-				flow: [{ type: "trace", intent: "read files", aim: "", model: bootstrap.model, maxContextTokens: bootstrap.maxContextTokens }],
-				sharedContext: bootstrap.sharedContext,
+				flow: [{ type: "trace", intent: "read files", aim: "", model, maxContextTokens }],
+				toolCallId: "call-bootstrap",
 			},
 		);
 		const header = extractHeader(rendered);
@@ -188,7 +190,7 @@ describe("render context pipeline", () => {
 				},
 			),
 		);
-		expect(header).toMatch(/48\.\dk\/0\.26M/);
+		expect(header).toMatch(/58\.\dk\/0\.26M/);
 		expect(header).not.toContain("-----");
 	});
 });

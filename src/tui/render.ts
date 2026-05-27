@@ -65,12 +65,12 @@ function applyScrambledContextLabel(
 ): string {
 	const ctxLabel = formatContextLabel(ctxTokens, maxCtxTokens);
 	if (maxCtxTokens === undefined) {
-		return scrambleManager.updateCtx(id, ctxLabel, now, isComplete, true);
+		return scrambleManager.updateHeaderMetric(id, "ctx", ctxLabel, now, isComplete, true);
 	}
 	const slash = ctxLabel.indexOf("/");
 	const current = slash >= 0 ? ctxLabel.slice(0, slash) : ctxLabel;
 	const suffix = slash >= 0 ? ctxLabel.slice(slash) : "";
-	return scrambleManager.updateCtx(id, current, now, isComplete, true) + suffix;
+	return scrambleManager.updateHeaderMetric(id, "ctx", current, now, isComplete, true) + suffix;
 }
 
 function getLiveTextWithFallback(id: string): string | undefined {
@@ -80,7 +80,7 @@ function getLiveTextWithFallback(id: string): string | undefined {
 	return getLiveText(fallbackId);
 }
 import { formatCompactStats, formatFlowTypeName, lowerFirstWord, truncateChars, tailText, getTruncationBudget, visibleLength, stripAnsi, formatModelLabel, formatContextLabel, formatTps, resolveDisplayContextTokens } from "./render-utils.js";
-import { estimateForkContextSeed, getFlowRenderBootstrap } from "./flow-render-bootstrap.js";
+import { buildBootPhaseSingleResult, getFlowLiveState } from "./flow-live-state.js";
 
 function shortenPath(p: string): string {
 	const home = os.homedir();
@@ -484,15 +484,15 @@ export function renderFlowResult(
 ): Container | Text {
 	const details = result.details as FlowDetails | undefined;
 	const streamingText = result.content?.[0]?.type === "text" ? result.content[0].text : undefined;
-	const bootstrap = getFlowRenderBootstrap(
+	const resolvedIdForLive =
 		(result as { _toolCallId?: string })._toolCallId
-			|| (args as { toolCallId?: string })?.toolCallId
-			|| (args as { id?: string })?.id,
-	);
+		|| (args as { toolCallId?: string })?.toolCallId
+		|| (args as { id?: string })?.id;
+	const live = getFlowLiveState(resolvedIdForLive);
 	const sharedContext =
 		details?.sharedContext
 		?? (args as { sharedContext?: FlowDetails["sharedContext"] })?.sharedContext
-		?? bootstrap?.sharedContext;
+		?? live?.sharedContext;
 
 	// Resolve a stable id for this flow widget. Once an id is stored in
 	// state we keep reusing it to prevent mid-render id switches that would
@@ -517,54 +517,36 @@ export function renderFlowResult(
 
 	let container: Container | Text;
 
-	if (!details || details.results.length === 0) {
-		// Ghost Dashboard: render a placeholder status line during the zero state
-		const flowRequest = args?.flow?.[0];
-		if (flowRequest) {
-			const ghostIntent = flowRequest.intent || "Processing...";
-			const ghostShared = sharedContext;
-			const ghostContextSeed =
-				bootstrap?.contextTokens
-				?? (resolveDisplayContextTokens({ contextTokens: 0, input: 0, output: 0 }, ghostShared)
-					|| estimateForkContextSeed(ghostShared, ghostIntent));
-			const ghostResult: SingleResult = {
-				type: flowRequest.type || "unknown",
-				agentSource: "user",
-				intent: ghostIntent,
-				aim: flowRequest.aim ?? flowRequest.intent ?? "Processing...",
-				acceptance: flowRequest.acceptance,
-				exitCode: -1, // In progress
-				messages: [],
-				stderr: "",
-				usage: {
-					input: 0,
-					output: 0,
-					cacheRead: 0,
-					cacheWrite: 0,
-					cost: 0,
-					contextTokens: ghostContextSeed,
-					turns: 0,
-					toolCalls: 0,
-				},
-				...(flowRequest.model || bootstrap?.model ? { model: flowRequest.model ?? bootstrap?.model } : {}),
-				...(flowRequest.maxContextTokens !== undefined || bootstrap?.maxContextTokens !== undefined
-					? { maxContextTokens: flowRequest.maxContextTokens ?? bootstrap?.maxContextTokens }
-					: {}),
-			};
-			const ghostId = resolvedToolCallId || 'ghost';
-			if (expanded) {
-				const now = Date.now();
-				container = renderFlowExpanded(ghostResult, flowStatusIcon(ghostResult, theme), false, getFlowDisplayItems([]), getFlowOutput([]), theme, ghostId, now, false, streamingText || "", config, undefined);
-			} else {
-				container = renderFlowCollapsed(ghostResult, flowStatusIcon(ghostResult, theme), false, streamingText || "", theme, undefined, ghostId, config);
-			}
-		} else {
-			container = new Text(scrambleManager.renderStatic(streamingText || ""), 0, 0);
-		}
-	} else if (details.results.length === 1) {
-		container = renderSingleFlowResult(details.results[0], expanded, theme, streamingText, resolvedToolCallId, config, sharedContext);
-	} else {
+	const flowRequest = args?.flow?.[0];
+	const bootResult = buildBootPhaseSingleResult(live, flowRequest);
+	const results =
+		details?.results?.length
+			? details.results
+			: bootResult
+				? [bootResult]
+				: [];
+
+	if (results.length === 0) {
+		container = new Text(scrambleManager.renderStatic(streamingText || ""), 0, 0);
+	} else if (results.length === 1) {
+		container = renderSingleFlowResult(results[0], expanded, theme, streamingText, resolvedToolCallId, config, sharedContext);
+	} else if (details && details.results.length > 1) {
 		container = renderMultiFlowResult(details, expanded, theme, resolvedToolCallId, config, sharedContext);
+	} else {
+		container = renderMultiFlowResult(
+			{
+				mode: "flow",
+				flowStyle: "fork",
+				projectAgentsDir: details?.projectAgentsDir ?? null,
+				results,
+				sharedContext,
+			},
+			expanded,
+			theme,
+			resolvedToolCallId,
+			config,
+			sharedContext,
+		);
 	}
 
 	// In-place mutation pattern: reuse the stored root container
@@ -602,15 +584,9 @@ export function renderFlowResult(
 
 	// Scramble animation timer — shared helper so any renderer can animate.
 	// Use resolvedToolCallId so the timer scope matches the state scope.
-	let timerId: string;
-	if (!details || details.results.length === 0) {
-		const flowRequest = args?.flow?.[0];
-		timerId = resolvedToolCallId || (flowRequest ? 'ghost' : 'single');
-	} else if (details.results.length === 1) {
-		timerId = resolvedToolCallId || 'single';
-	} else {
-		timerId = resolvedToolCallId || 'multi';
-	}
+	const timerId =
+		resolvedToolCallId
+		|| (results.length > 1 ? "multi" : results.length === 1 ? "single" : "empty");
 	runScrambleTimer(args as Record<string, any> | undefined, timerId);
 
 	return container;
@@ -922,10 +898,10 @@ function renderFlowCollapsed(
 
 	// Build header stats: ctxLabel · t/s
 	const statsParts: string[] = [];
-	const bootstrap = getFlowRenderBootstrap(id);
+	const liveState = getFlowLiveState(id);
 	const ctxTokens = Math.max(
 		resolveDisplayContextTokens(r.usage, sharedContext),
-		bootstrap?.contextTokens ?? 0,
+		liveState?.contextTokens ?? 0,
 	);
 	let displayStats = "";
 	if (r.maxContextTokens !== undefined || ctxTokens > 0) {
@@ -940,7 +916,7 @@ function renderFlowCollapsed(
 
 		// Flash TPS value when it changes
 		const tpsNum = tpsFormatted.slice(0, -4); // remove " t/s" suffix
-		const scrambledTps = scrambleManager.updateTps(id, tpsNum, now, isComplete, true);
+		const scrambledTps = scrambleManager.updateHeaderMetric(id, "tps", tpsNum, now, isComplete, true);
 		if (scrambledTps !== tpsNum) {
 			displayStats = displayStats.replace(`${tpsNum} t/s`, `${scrambledTps} t/s`);
 		}
@@ -1488,10 +1464,10 @@ function renderFlowHeader(
 	{
 		// Standard flow: model + stats
 		const statsParts: string[] = [];
-		const bootstrap = getFlowRenderBootstrap(flowId);
+		const liveState = getFlowLiveState(flowId);
 		const ctxTokens = Math.max(
 			resolveDisplayContextTokens(r.usage, sharedContext),
-			bootstrap?.contextTokens ?? 0,
+			liveState?.contextTokens ?? 0,
 		);
 		let displayStats = "";
 		if (r.maxContextTokens !== undefined || ctxTokens > 0) {
@@ -1505,7 +1481,7 @@ function renderFlowHeader(
 			displayStats = statsParts.join(" · ");
 
 			const tpsNum = tpsFormatted.slice(0, -4); // remove " t/s" suffix
-			const scrambledTps = scrambleManager.updateTps(flowId, tpsNum, now, flowComplete, true);
+			const scrambledTps = scrambleManager.updateHeaderMetric(flowId, "tps", tpsNum, now, flowComplete, true);
 			if (scrambledTps !== tpsNum) {
 				displayStats = displayStats.replace(`${tpsNum} t/s`, `${scrambledTps} t/s`);
 			}
