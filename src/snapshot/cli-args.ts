@@ -78,7 +78,7 @@ export function getInheritedCliArgs(): ParsedFlowCliArgs {
 	return _cachedArgs;
 }
 
-function parseFlowCliArgs(argv: string[]): ParsedFlowCliArgs {
+export function parseFlowCliArgs(argv: string[]): ParsedFlowCliArgs {
 	const extensionArgs: string[] = [];
 	const alwaysProxy: string[] = [];
 	let fallbackModel: string | undefined;

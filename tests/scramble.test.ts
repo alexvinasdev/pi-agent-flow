@@ -10,9 +10,11 @@ import {
 	isGlitchComplete,
 	applyScramble,
 	ScrambleStateManager,
+	selectScrambleChar,
 	selectSparkChar,
 	THIN_BRAILLE_SPARK,
 	FastRNG,
+	makeAnimationSeed,
 	hashNoise,
 	DynamicScrambleText,
 	DEEP_GLITCH,
@@ -616,6 +618,41 @@ describe('ScrambleStateManager', () => {
 // selectScrambleChar tests
 // ---------------------------------------------------------------------------
 
+describe('selectScrambleChar', () => {
+	it('returns deep glitch chars for depth 1–2', () => {
+		const deepChars = DEEP_GLITCH;
+		for (let d = 1; d <= 2; d++) {
+			const c = selectScrambleChar(d, 0, 0);
+			expect(deepChars).toContain(c);
+		}
+	});
+
+	it('returns mid glitch chars for depth 3', () => {
+		const midChars = MID_GLITCH;
+		const c = selectScrambleChar(3, 0, 0);
+		expect(midChars).toContain(c);
+	});
+
+	it('returns shallow glitch chars for depth 4+', () => {
+		const shallowChars = SHALLOW_GLITCH;
+		for (let d = 4; d <= 6; d++) {
+			const c = selectScrambleChar(d, 0, 0);
+			expect(shallowChars).toContain(c);
+		}
+	});
+
+	it('produces same char for same inputs with seed', () => {
+		const c1 = selectScrambleChar(1, 0, 0, 12345);
+		const c2 = selectScrambleChar(1, 0, 0, 12345);
+		expect(c1).toBe(c2);
+	});
+
+	it('falls back to deterministic mode without seed', () => {
+		const c1 = selectScrambleChar(1, 0, 0);
+		const c2 = selectScrambleChar(1, 0, 0);
+		expect(c1).toBe(c2);
+	});
+});
 
 // ---------------------------------------------------------------------------
 // FastRNG and hashNoise tests
@@ -665,6 +702,19 @@ describe('hashNoise', () => {
 	});
 });
 
+describe('makeAnimationSeed', () => {
+	it('produces same seed for same text and timestamp', () => {
+		const s1 = makeAnimationSeed('hello', 1000);
+		const s2 = makeAnimationSeed('hello', 1000);
+		expect(s1).toBe(s2);
+	});
+
+	it('produces different seeds for different text', () => {
+		const s1 = makeAnimationSeed('hello', 1000);
+		const s2 = makeAnimationSeed('world', 1000);
+		expect(s1).not.toBe(s2);
+	});
+});
 
 // ---------------------------------------------------------------------------
 // DynamicScrambleText tests

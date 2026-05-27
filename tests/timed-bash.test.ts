@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { __resetBashToolMock, __setBashToolExecuteImpl, bashToolExecuteCalls } from "@earendil-works/pi-coding-agent";
-import { classifyDuration, createTimedBashToolDefinition, type TimingReport } from "../src/tools/timed-bash.js";
+import { classifyDuration, createTimedBashToolDefinition, formatTimingAppendix, type TimingReport } from "../src/tools/timed-bash.js";
 
 const FLOW_DEADLINE_ENV = "PI_FLOW_DEADLINE_MS";
 const FLOW_TOOL_SUMMARY_GRACE_ENV = "PI_FLOW_TOOL_SUMMARY_GRACE_MS";
@@ -65,6 +65,12 @@ describe("classifyDuration", () => {
 	});
 });
 
+describe("formatTimingAppendix", () => {
+	it("formats a normal report", () => {
+		const r: TimingReport = { tier: "normal", seconds: 3.5, label: "3.5s (normal)" };
+		expect(formatTimingAppendix(r)).toBe("\n\n[Execution time: 3.5s (normal)]");
+	});
+});
 
 describe("createTimedBashToolDefinition deadline handling", () => {
 	it("aborts a running bash command before the flow deadline and asks for final summary", async () => {

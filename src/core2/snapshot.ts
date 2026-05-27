@@ -10,12 +10,12 @@ import { stripDirectives } from "../steering/tool-utils.js";
 import type { FlowTier } from "../flow/agents.js";
 import { logWarn } from "../config/log.js";
 
-interface SessionSnapshotSource {
+export interface SessionSnapshotSource {
 	getHeader: () => unknown;
 	getBranch: () => unknown[];
 }
 
-interface BuildCore2SnapshotOptions {
+export interface BuildCore2SnapshotOptions {
 	forkedFrom?: string;
 	forkedAt?: string;
 	parentFlow?: string;
@@ -606,7 +606,7 @@ function isBatchSectionHeader(line: string): boolean {
 }
 
 /** Replace batch section bodies with first 3 + last 3 lines as orientation. */
-function stripBatchBodies(text: string): string {
+export function stripBatchBodies(text: string): string {
 	const lines = text.replace(/\r\n/g, "\n").split("\n");
 	const out: string[] = [];
 	let i = 0;

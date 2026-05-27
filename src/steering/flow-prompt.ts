@@ -13,7 +13,7 @@ import {
 // Types
 // ---------------------------------------------------------------------------
 
-interface BeforeAgentStartEvent {
+export interface BeforeAgentStartEvent {
 	prompt: string;
 	systemPrompt: string;
 }

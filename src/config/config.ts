@@ -16,13 +16,13 @@ import { getAgentDir, hasAgentDirOverride } from "./paths.js";
 import { atomicWriteFileSync } from "../io/atomic-write.js";
 
 
-interface FlowModelTierConfig {
+export interface FlowModelTierConfig {
 	primary?: string;
 	failover?: string[];
 }
 
 export type FlowModelStrategy = Partial<Record<FlowTier, FlowModelTierConfig>>;
-type FlowModelConfigs = Record<string, FlowModelStrategy>;
+export type FlowModelConfigs = Record<string, FlowModelStrategy>;
 
 export interface LoadedFlowModelConfigs {
 	selectedName: string;
@@ -100,7 +100,7 @@ function readSettingsJson(filePath: string): Record<string, unknown> | null {
 	}
 }
 
-function getGlobalSettingsPath(): string {
+export function getGlobalSettingsPath(): string {
 	const agentDir = getAgentDir();
 	const defaultPath = path.join(agentDir, "settings.json");
 	if (!hasAgentDirOverride() && !fs.existsSync(defaultPath)) {

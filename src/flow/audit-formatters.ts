@@ -11,7 +11,7 @@ import {
 import { type CycleHistoryEntry } from "./cycle-guard.js";
 
 // ~6 KB limit to keep grouped audit intent under typical prompt budget while preserving enough context for meaningful audit
-const MAX_AUDIT_OUTPUT_SLICE = 6000;
+export const MAX_AUDIT_OUTPUT_SLICE = 6000;
 
 export function resolveAuditModel(
 	flows: FlowConfig[],

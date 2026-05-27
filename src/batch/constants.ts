@@ -224,7 +224,7 @@ export type BatchTheme = {
 	bold: (s: string) => string;
 };
 
-type BatchToolResult = {
+export type BatchToolResult = {
 	content: Array<{ type: "text"; text: string }>;
 	details?: { results: OpResult[] };
 	_toolCallId?: string;

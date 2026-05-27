@@ -14,7 +14,7 @@ import type { BatchTheme, OpResult } from "./constants.js";
 import { buildPlannedOps, type PlannedOp } from "./summary.js";
 import { italic } from "../tui/render-utils.js";
 
-interface BatchRenderOptions {
+export interface BatchRenderOptions {
 	expanded: boolean;
 	isPartial?: boolean;
 }

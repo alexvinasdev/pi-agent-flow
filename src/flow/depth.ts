@@ -11,8 +11,8 @@ import { logWarn } from "../config/log.js";
 // Constants
 // ---------------------------------------------------------------------------
 
-const DEFAULT_MAX_TRANSITION_DEPTH = 3;
-const DEFAULT_PREVENT_CYCLE_TRANSITION = true;
+export const DEFAULT_MAX_TRANSITION_DEPTH = 3;
+export const DEFAULT_PREVENT_CYCLE_TRANSITION = true;
 export const FLOW_DEPTH_ENV = "PI_FLOW_DEPTH";
 export const FLOW_MAX_DEPTH_ENV = "PI_FLOW_MAX_DEPTH";
 export const FLOW_STACK_ENV = "PI_FLOW_STACK";
@@ -52,7 +52,7 @@ export function parseBoolean(raw: unknown): boolean | null {
 	return null;
 }
 
-function parseFlowStack(raw: unknown): string[] | null {
+export function parseFlowStack(raw: unknown): string[] | null {
 	if (raw === undefined) return [];
 	if (typeof raw !== "string") return null;
 	if (!raw.trim()) return [];

@@ -35,13 +35,13 @@ if (
 	directiveEnabled = false;
 }
 
-const DEFAULT_DIRECTIVE =
+export const DEFAULT_DIRECTIVE =
 	"\n\n[Directive: Close what you start. Dispatch a [build] or [scout] flow to verify before advancing.]";
 
-const NOTDONE_DIRECTIVE =
+export const NOTDONE_DIRECTIVE =
 	"\n\n[Directive: Unfinished work detected. Dispatch a [build] or [debug] flow to close the notDone items. Do not start new work until these are resolved.]";
 
-const VAGUE_DIRECTIVE =
+export const VAGUE_DIRECTIVE =
 	"\n\n[Directive: Dispatch the same [build] or [scout] flow to verify uncertainty.]";
 
 const DIRECTIVE_RE = /\n\n\[Directive: [^\n]*\]/g;
@@ -62,7 +62,7 @@ export function stripDirectives(text: string): string {
 /**
  * Strip directive hints from tool result content (string or text-part array).
  */
-function stripDirectivesFromContent(
+export function stripDirectivesFromContent(
 	content: string | Array<{ type: string; text?: string }>,
 ): string | Array<{ type: string; text?: string }> {
 	if (typeof content === "string") {

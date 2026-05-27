@@ -14,8 +14,8 @@ import { randomUUID } from "node:crypto";
 
 const STEERING_HINT_UUID = randomUUID();
 
-const STEERING_HINT_OPEN_TAG = `<pi-flow-steering-hint id="${STEERING_HINT_UUID}">`;
-const STEERING_HINT_CLOSE_TAG = `</pi-flow-steering-hint id="${STEERING_HINT_UUID}">`;
+export const STEERING_HINT_OPEN_TAG = `<pi-flow-steering-hint id="${STEERING_HINT_UUID}">`;
+export const STEERING_HINT_CLOSE_TAG = `</pi-flow-steering-hint id="${STEERING_HINT_UUID}">`;
 
 export const STEERING_HINT =
 	`${STEERING_HINT_OPEN_TAG}\n` +
@@ -75,7 +75,7 @@ export function stripSteeringHintText(text: string): string {
 }
 
 /** Strip steering hint tags from content (string or text-part array). */
-function stripSteeringHintFromContent(
+export function stripSteeringHintFromContent(
 	content: string | { type: string; text?: string }[],
 ): string | { type: string; text?: string }[] {
 	if (typeof content === "string") {
@@ -90,7 +90,7 @@ function stripSteeringHintFromContent(
 }
 
 /** Check whether content (string or text-part array) contains the steering hint tag. */
-function contentContainsSteeringHintTag(content: MessageContent): boolean {
+export function contentContainsSteeringHintTag(content: MessageContent): boolean {
 	const hasCurrent = (text: string) => text.includes(STEERING_HINT_OPEN_TAG);
 	const hasLegacy = (text: string) => text.includes("<pi-flow-steering-hint>");
 	const check = (text: string) => hasCurrent(text) || hasLegacy(text);

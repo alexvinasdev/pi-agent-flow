@@ -7,6 +7,7 @@ import {
   getTruncationBudget,
   lowerFirstWord,
   formatModelLabel,
+  formatCountdownRemaining,
   formatContextLabel,
   resolveDisplayContextTokens,
   formatTps,
@@ -161,6 +162,20 @@ describe('formatModelLabel', () => {
   });
 });
 
+describe('formatCountdownRemaining', () => {
+  it('returns undefined when deadlineAtMs is missing', () => {
+    expect(formatCountdownRemaining(undefined)).toBeUndefined();
+  });
+
+  it('formats remaining time as MM:SS', () => {
+    const result = formatCountdownRemaining(Date.now() + 90_000);
+    expect(['01:30', '01:29']).toContain(result);
+  });
+
+  it('returns undefined for past deadlines', () => {
+    expect(formatCountdownRemaining(Date.now() - 1000)).toBeUndefined();
+  });
+});
 
 describe('formatTps', () => {
   it('returns placeholder for zero or undefined', () => {

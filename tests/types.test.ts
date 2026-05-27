@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
 	emptyFlowUsage,
 	aggregateFlowUsage,
+	hasFlowOutput,
 	isFlowComplete,
 	isFlowSuccess,
 	isFlowError,
@@ -106,6 +107,15 @@ describe("aggregateFlowUsage", () => {
 // hasFlowOutput / isFlowComplete
 // ---------------------------------------------------------------------------
 
+describe("hasFlowOutput", () => {
+	it("returns true when messages have text", () => {
+		expect(hasFlowOutput({ messages: [makeAssistantMessage("output")] })).toBe(true);
+	});
+
+	it("returns false for empty messages", () => {
+		expect(hasFlowOutput({ messages: [] })).toBe(false);
+	});
+});
 
 describe("isFlowComplete", () => {
 	it("returns true when sawAgentEnd and has output", () => {

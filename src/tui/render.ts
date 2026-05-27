@@ -71,7 +71,7 @@ function getAnonymousFlowId(): string {
 }
 
 /** Reset the anonymous counter — call in tests for deterministic ids. */
-function resetAnonymousFlowIdCounter(): void {
+export function resetAnonymousFlowIdCounter(): void {
 	anonFlowIdCounter = 0;
 }
 
@@ -237,7 +237,7 @@ export function renderFlowResult(
 // Single flow result
 // ---------------------------------------------------------------------------
 
-function renderSingleFlowResult(
+export function renderSingleFlowResult(
 	r: SingleResult,
 	expanded: boolean,
 	theme: FlowTheme,

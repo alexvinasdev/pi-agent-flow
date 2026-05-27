@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderFlowCall, renderFlowResult, reconstructHeader } from "../src/tui/render.js";
 import {
 	formatFixedTokens,
 	formatFlowTypeName,
@@ -7,12 +6,13 @@ import {
 	tailText,
 	formatCompactStats,
 	formatTps,
+	formatCountdown,
 	lowerFirstWord,
 	visibleLength,
 	getTruncationBudget,
 	stripAnsi,
 } from "../src/tui/render-utils.js";
-
+import { renderFlowCall, renderFlowResult, renderSingleFlowResult, resetAnonymousFlowIdCounter, reconstructHeader } from "../src/tui/render.js";
 import { DEFAULT_FLOW_COLORS } from "../src/tui/flow-colors.js";
 import { scrambleManager, DynamicScrambleText } from "../src/tui/scramble/index.js";
 import { beginFlowLiveSession, endFlowLiveSession } from "../src/tui/flow-live-state.js";
@@ -40,6 +40,11 @@ function extractText(node: Text | Container | TruncatedText | DynamicScrambleTex
 // ---------------------------------------------------------------------------
 
 // Reset scramble state between render tests so glitch animations don't leak across test boundaries.
+beforeEach(() => {
+	scrambleManager.setAnimationConfig({ enabled: true, glitch: true });
+	scrambleManager.clear();
+	resetAnonymousFlowIdCounter();
+});
 
 describe("visibleLength", () => {
 	it("plain text → length unchanged", () => {
@@ -346,8 +351,16 @@ describe("formatFlowTypeName", () => {
 });
 
 // ---------------------------------------------------------------------------
-// formatCompactTokenPair
+// formatCompactTokenPair / formatCountdown
 // ---------------------------------------------------------------------------
+
+describe("formatCountdown", () => {
+	it("formats remaining milliseconds as a clock", () => {
+		expect(formatCountdown(576_000)).toBe("09:36");
+		expect(formatCountdown(0)).toBe("00:00");
+		expect(formatCountdown(-100)).toBe("00:00");
+	});
+});
 
 // ---------------------------------------------------------------------------
 // lowerFirstWord
@@ -1250,6 +1263,246 @@ describe("expanded view rendering", () => {
 	});
 });
 
+describe("formatFlowToolCall — batch", () => {
+	it("renders single read operation", () => {
+		const result = makeResult({
+			type: "scout",
+			intent: "Read files",
+			messages: [
+				makeToolCallMessage("batch", { o: [
+					{ o: "read", p: "src/index.ts" },
+				] }),
+			],
+			usage: emptyFlowUsage(),
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [result] };
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined, { ...DEFAULT_FLOW_COLORS, bodyVerbosity: "full" });
+		const text = extractText(rendered);
+		expect(text).toContain("batch");
+		expect(text).toContain("read");
+		expect(text).toContain("index.ts");
+	});
+
+	it("renders multiple operations", () => {
+		const result = makeResult({
+			type: "code",
+			intent: "Refactor",
+			messages: [
+				makeToolCallMessage("batch", { o: [
+					{ o: "read", p: "src/a.ts" },
+					{ o: "edit", p: "src/b.ts", e: [{ f: "old", r: "new" }] },
+				] }),
+			],
+			usage: emptyFlowUsage(),
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [result] };
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		expect(text).toContain("batch");
+		expect(text).toContain("a.ts");
+		expect(text).toContain("b.ts");
+	});
+
+	it("renders edit with multiple blocks", () => {
+		const result = makeResult({
+			type: "code",
+			intent: "Multi-edit",
+			messages: [
+				makeToolCallMessage("batch", { o: [
+					{
+						o: "edit",
+						p: "src/foo.ts",
+						e: [
+							{ f: "a", r: "b" },
+							{ f: "c", r: "d" },
+						],
+					},
+				] }),
+			],
+			usage: emptyFlowUsage(),
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [result] };
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		expect(text).toContain("batch");
+		expect(text).toContain("2 blocks");
+	});
+
+	it("renders many operations with truncation", () => {
+		const result = makeResult({
+			type: "code",
+			intent: "Bulk changes",
+			messages: [
+				makeToolCallMessage("batch", { o: [
+					{ o: "read", p: "a.ts" },
+					{ o: "read", p: "b.ts" },
+					{ o: "read", p: "c.ts" },
+					{ o: "read", p: "d.ts" },
+				] }),
+			],
+			usage: emptyFlowUsage(),
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [result] };
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		expect(text).toContain("batch");
+		expect(text).toContain("+2 more");
+	});
+
+	it("renders empty operations", () => {
+		const result = makeResult({
+			type: "scout",
+			intent: "Empty",
+			messages: [
+				makeToolCallMessage("batch", { o: [] }),
+			],
+			usage: emptyFlowUsage(),
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [result] };
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		expect(text).toContain("batch (empty)");
+	});
+
+	it("renders bash operation as bash: <cmd> not bash bash", () => {
+		const result = makeResult({
+			type: "build",
+			intent: "Run tests",
+			messages: [
+				makeToolCallMessage("batch", { o: [
+					{ o: "bash", c: "npm test", p: "bash" },
+				] }),
+			],
+			usage: emptyFlowUsage(),
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [result] };
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		expect(text).toContain("bash: npm test");
+		expect(text).not.toContain("bash bash");
+	});
+
+	it("renders multiple bash operations with truncation", () => {
+		const result = makeResult({
+			type: "build",
+			intent: "Run commands",
+			messages: [
+				makeToolCallMessage("batch", { o: [
+					{ o: "bash", c: "npm run lint", p: "bash" },
+					{ o: "bash", c: "npm run test", p: "bash" },
+					{ o: "bash", c: "npm run build", p: "bash" },
+					{ o: "read", p: "src/index.ts" },
+				] }),
+			],
+			usage: emptyFlowUsage(),
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [result] };
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		expect(text).toContain("bash: npm run lint");
+		expect(text).toContain("+2 more");
+	});
+
+	it("deduplicates consecutive identical operations", () => {
+		const result = makeResult({
+			type: "scout",
+			intent: "Read files",
+			messages: [
+				makeToolCallMessage("batch", { o: [
+					{ o: "read", p: "src/a.ts" },
+					{ o: "read", p: "src/a.ts" },
+					{ o: "read", p: "src/a.ts" },
+					{ o: "edit", p: "src/b.ts", e: [{ f: "old", r: "new" }] },
+				] }),
+			],
+			usage: emptyFlowUsage(),
+		});
+		const details: FlowDetails = { mode: "flow", flowStyle: "fork", projectAgentsDir: null, results: [result] };
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		expect(text).toContain("read src/a.ts×3");
+	});
+
+	it("collapsed view passes empty streamingText to scrambleManager instead of falling back to stale summary", () => {
+		const summary = "This is the stale summary";
+		const result = makeResult({
+			type: "build",
+			intent: "Implement feature",
+			exitCode: -1,
+			structuredOutput: {
+				version: "1.0",
+				status: "partial",
+				summary,
+				files: [],
+				actions: [],
+				notDone: [],
+				commands: [],
+				nextSteps: [],
+				reasoning: [],
+				notes: [],
+			},
+		});
+		const spy = vi.spyOn(scrambleManager, "updateMsg");
+		const rendered = renderSingleFlowResult(result, false, makeTheme(), "", undefined, { ...DEFAULT_FLOW_COLORS, bodyVerbosity: "full" });
+		expect(spy).not.toHaveBeenCalled();
+		extractText(rendered as any);
+		expect(spy).toHaveBeenCalledWith(expect.any(String), "", expect.any(Number), false, undefined, true);
+		spy.mockRestore();
+	});
+
+	it("expanded view passes empty streamingText to scrambleManager instead of falling back to stale summary", () => {
+		const summary = "This is the stale summary";
+		const result = makeResult({
+			type: "build",
+			intent: "Implement feature",
+			exitCode: -1,
+			structuredOutput: {
+				version: "1.0",
+				status: "partial",
+				summary,
+				files: [],
+				actions: [],
+				notDone: [],
+				commands: [],
+				nextSteps: [],
+				reasoning: [],
+				notes: [],
+			},
+		});
+		const spy = vi.spyOn(scrambleManager, "updateMsg");
+		const rendered = renderSingleFlowResult(result, true, makeTheme(), "");
+		expect(spy).not.toHaveBeenCalled();
+		extractText(rendered as any);
+		expect(spy).toHaveBeenCalledWith(expect.any(String), "", expect.any(Number), false, undefined, true);
+		spy.mockRestore();
+	});
+
+	it("does not leak streamingText into msg line for completed flow when structuredOutput and flowOutput are missing", () => {
+		const streamingText = "Internal raw model text with JSON fragments";
+		const result = makeResult({
+			exitCode: 0,
+			messages: [],
+			structuredOutput: undefined,
+		});
+		const rendered = renderSingleFlowResult(result, false, makeTheme(), streamingText, undefined, { ...DEFAULT_FLOW_COLORS, bodyVerbosity: "full" });
+		const text = extractText(rendered);
+		expect(text).not.toContain(streamingText);
+		expect(text).toContain("└─ msg ▸");
+	});
+
+	it("collapsed view does not fall back to flowOutput when streamingText is empty", () => {
+		const flowOutput = "flow output from messages";
+		const result = makeResult({
+			type: "build",
+			intent: "Implement feature",
+			exitCode: -1,
+			messages: [makeTextMessage(flowOutput)],
+		});
+		const rendered = renderSingleFlowResult(result, false, makeTheme(), "");
+		const text = extractText(rendered);
+		expect(text).not.toContain(flowOutput);
+	});
+});
 
 function makeAnsiTheme() {
 	const fg = (color: string, text: string) => `\x1b[${color}m${text}\x1b[39m`;

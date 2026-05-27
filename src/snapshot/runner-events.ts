@@ -239,7 +239,7 @@ export function drainSmoothedTps(result: object): number {
 	return tracker.smoothedTps;
 }
 
-interface CtxState {
+export interface CtxState {
 	baseline: number;
 	streamingChars: number;
 }
@@ -324,7 +324,7 @@ function accumulateStreamingDelta(result: object, delta: string): boolean {
 	return false;
 }
 
-function stableStringify(value: unknown, seen = new WeakSet<object>()): string {
+export function stableStringify(value: unknown, seen = new WeakSet<object>()): string {
 	if (value === null || typeof value !== "object") {
 		return JSON.stringify(value);
 	}
@@ -432,7 +432,7 @@ function stripReasoning(message: AssistantMessage): { message: AssistantMessage;
 
 
 
-interface FlowResult {
+export interface FlowResult {
 	messages: Message[];
 	model?: string;
 	stopReason?: string;

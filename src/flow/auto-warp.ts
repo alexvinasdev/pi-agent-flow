@@ -11,7 +11,7 @@ import type { GoalEntry, LoopState } from "./types.js";
 import { getLoop } from "./loop.js";
 import { autoWarpTriggerTemplate } from "./loop-templates.js";
 
-function shouldAutoWarp(cwd: string, goal: GoalEntry): boolean {
+export function shouldAutoWarp(cwd: string, goal: GoalEntry): boolean {
   const loop = getLoop(cwd);
   if (!loop || loop.status !== "active") return false;
   const overTokens = goal.maxTokens !== undefined && goal.totalTokens >= goal.maxTokens;

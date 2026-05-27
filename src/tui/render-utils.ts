@@ -90,7 +90,7 @@ export function lowerFirstWord(s: string): string {
 	return s.slice(0, match.index!) + match[0].toLowerCase() + s.slice(match.index! + match[0].length);
 }
 
-function formatCountdown(ms: number): string {
+export function formatCountdown(ms: number): string {
 	const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
 	const minutes = Math.floor(totalSeconds / 60);
 	const seconds = totalSeconds % 60;
@@ -107,7 +107,7 @@ export function formatModelLabel(model: string | undefined, maxTail: number = 10
 	return `${provider}/${shortened}`;
 }
 
-function formatCountdownRemaining(deadlineAtMs?: number): string | undefined {
+export function formatCountdownRemaining(deadlineAtMs?: number): string | undefined {
 	if (typeof deadlineAtMs !== "number") return undefined;
 	const remaining = deadlineAtMs - Date.now();
 	if (remaining < 0) return undefined;
@@ -115,7 +115,9 @@ function formatCountdownRemaining(deadlineAtMs?: number): string | undefined {
 }
 
 export {
+	computeInitialContextTokens,
 	resolveDisplayContextTokens,
+	mergeStreamingContextTokens,
 } from "./context-display.js";
 
 export function formatContextLabel(ctxTokens: number, maxCtxTokens?: number): string {

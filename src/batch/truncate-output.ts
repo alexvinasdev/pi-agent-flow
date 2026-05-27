@@ -12,13 +12,13 @@ import {
 	RG_MAX_OUTPUT_LINES,
 } from "./constants.js";
 
-interface TruncateOutputOptions {
+export interface TruncateOutputOptions {
 	maxLines?: number;
 	maxBytes?: number;
 	maxBytesPerLine?: number;
 }
 
-interface TruncateOutputResult {
+export interface TruncateOutputResult {
 	text: string;
 	truncated: boolean;
 	longLinesTruncated: number;
@@ -85,7 +85,7 @@ function truncateAtByteBoundary(text: string, maxBytes: number): string {
 }
 
 /** Truncate multi-line tool output with per-line, line-count, and byte caps. */
-function truncateOutput(
+export function truncateOutput(
 	text: string,
 	options: TruncateOutputOptions = {},
 ): TruncateOutputResult {

@@ -6,13 +6,13 @@
  *   - implied auditLoop (auto-review cycles for build flows)
  */
 
-const COMPLEXITY_VALUES = ["snap", "simple", "moderate", "complex", "intricate"] as const;
+export const COMPLEXITY_VALUES = ["snap", "simple", "moderate", "complex", "intricate"] as const;
 
 export type Complexity = typeof COMPLEXITY_VALUES[number];
 
 export const DEFAULT_COMPLEXITY: Complexity = "moderate";
 
-interface ComplexityConfig {
+export interface ComplexityConfig {
 	timeoutMs: number;
 	impliedAuditLoop: number;
 }

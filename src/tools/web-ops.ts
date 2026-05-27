@@ -11,7 +11,7 @@ import { logWarn } from "../config/log.js";
 // Types
 // ---------------------------------------------------------------------------
 
-type SearchResult = {
+export type SearchResult = {
 	title: string;
 	url: string;
 	snippet: string;
@@ -22,7 +22,7 @@ export type WebOpInput =
 	| { o: "search"; q: string }
 	| { o: "fetch"; u: string; f?: string };
 
-type WebOpsParams = {
+export type WebOpsParams = {
 	op: WebOpInput[];
 };
 
@@ -30,12 +30,12 @@ type WebOpsParams = {
 // Constants
 // ---------------------------------------------------------------------------
 
-const MAX_SEARCH_RESULTS = 4;
-const MAX_SEARCH_SNIPPET_CHARS = 160;
-const MAX_MARKDOWN_CHARS = 200_000;
-const MAX_FETCH_BYTES = 5_000_000;
-const PREVIEW_CHARS = 500;
-const ALLOWED_CONTENT_TYPES = [
+export const MAX_SEARCH_RESULTS = 4;
+export const MAX_SEARCH_SNIPPET_CHARS = 160;
+export const MAX_MARKDOWN_CHARS = 200_000;
+export const MAX_FETCH_BYTES = 5_000_000;
+export const PREVIEW_CHARS = 500;
+export const ALLOWED_CONTENT_TYPES = [
 	"text/html",
 	"application/xhtml+xml",
 	"text/plain",
@@ -100,7 +100,7 @@ export async function runWebOps(
 // Search
 // ---------------------------------------------------------------------------
 
-async function runWebSearch(
+export async function runWebSearch(
 	params: { query: string },
 	signal?: AbortSignal,
 ) {
@@ -132,7 +132,7 @@ async function runWebSearch(
 	};
 }
 
-async function searchKeyless(
+export async function searchKeyless(
 	query: string,
 	signal?: AbortSignal,
 ): Promise<{ results: SearchResult[]; errors: string[] }> {
@@ -285,7 +285,7 @@ async function duckDuckGoHtmlSearch(query: string, signal?: AbortSignal): Promis
 // Fetch
 // ---------------------------------------------------------------------------
 
-async function runWebFetch(
+export async function runWebFetch(
 	params: { url: string; format?: string },
 	ctx: { sessionManager: { getSessionDir(): string } },
 	signal?: AbortSignal,
@@ -440,7 +440,7 @@ function fetchWithCurl(url: string, signal?: AbortSignal): Promise<string> {
 // Utilities
 // ---------------------------------------------------------------------------
 
-function extractSnippet(raw: string, title: string): string {
+export function extractSnippet(raw: string, title: string): string {
 	let text = raw.replace(/\s+/g, " ").trim();
 	if (!text || text === title) return "";
 	if (text.startsWith(title)) text = text.slice(title.length).trim();
@@ -479,7 +479,7 @@ export function validateFetchUrl(url: string): void {
 	}
 }
 
-function htmlToMarkdown(html: string, baseUrl: string): { title: string; markdown: string } {
+export function htmlToMarkdown(html: string, baseUrl: string): { title: string; markdown: string } {
 	const dom = new JSDOM(html, { url: baseUrl });
 	const document = dom.window.document;
 
@@ -522,7 +522,7 @@ function htmlToMarkdown(html: string, baseUrl: string): { title: string; markdow
 	};
 }
 
-function trimLargeDocument(markdown: string, maxChars: number): string {
+export function trimLargeDocument(markdown: string, maxChars: number): string {
 	if (markdown.length <= maxChars) return markdown;
 
 	const marker = "\n\n[...content trimmed...]\n\n";
@@ -541,7 +541,7 @@ function extractTitle(html: string, _baseUrl: string): string {
 	return match ? match[1].replace(/\s+/g, " ").trim() : "";
 }
 
-function stripMarkdownFormatting(markdown: string): string {
+export function stripMarkdownFormatting(markdown: string): string {
 	return markdown
 		.replace(/^#{1,6}\s+/gm, "") // headings
 		.replace(/```[\s\S]*?```/g, (m) => m.replace(/```\w*\n?/g, "").trim()) // fenced code blocks
@@ -571,7 +571,7 @@ function stripMarkdownFormatting(markdown: string): string {
 		.trim();
 }
 
-function urlToHash(url: string): string {
+export function urlToHash(url: string): string {
 	return createHash("sha256").update(url).digest("hex").slice(0, 12);
 }
 

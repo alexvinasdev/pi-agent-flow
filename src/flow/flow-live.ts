@@ -23,7 +23,7 @@ export function publishFlowLiveTextAtIndex(toolCallId: string, index: number, te
 	setLiveText(`collapsed#${index}`, text);
 }
 
-function clearFlowLiveText(toolCallId: string): void {
+export function clearFlowLiveText(toolCallId: string): void {
 	clearLiveText(toolCallId);
 }
 
