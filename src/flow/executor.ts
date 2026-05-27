@@ -90,7 +90,7 @@ export interface ExecuteFlowParams {
 	preDispatchResults?: string;
 }
 
-export interface ExecuteFlowResult {
+interface ExecuteFlowResult {
 	content: Array<{ type: string; text: string }>;
 	details: FlowDetails;
 	failed?: boolean;

@@ -173,7 +173,7 @@ async function executeDispatchOps(
 // Override tool params — zero required fields
 // ---------------------------------------------------------------------------
 
-export const TraceParams = Type.Object({
+const TraceParams = Type.Object({
 	intent: Type.Optional(Type.String({
 		description: "Optional mission override. Defaults to the trace agent's built-in description.",
 	})),
@@ -197,7 +197,7 @@ export const TraceParams = Type.Object({
 	],
 });
 
-export interface TraceToolOptions {
+interface TraceToolOptions {
 	getSettings?: () => { toolOptimize: boolean; structuredOutput: boolean; bodyVerbosity: "lite" | "full" } | undefined;
 	getDepthConfig?: () => { currentDepth: number; maxDepth: number; ancestorFlowStack: string[]; preventCycles: boolean } | undefined;
 	getLoadedFlowModelConfigs?: () => LoadedFlowModelConfigs | undefined;

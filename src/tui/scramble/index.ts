@@ -73,7 +73,5 @@ export type { TransitionDirection } from './algorithm.js';
 
 export {
 	hashNoise,
-	makeAnimationSeed,
-	selectScrambleChar,
 	selectSparkChar,
 } from './utils.js';

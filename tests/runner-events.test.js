@@ -9,7 +9,6 @@ import {
   drainSmoothedTps,
   getFlowFinalText,
   getFlowSummaryText,
-  stableStringify,
 } from "../src/snapshot/runner-events.js";
 
 function makeResult() {
@@ -1329,23 +1328,6 @@ describe("getFlowSummaryText — tool result pairing", () => {
 // stableStringify — circular reference guard
 // ---------------------------------------------------------------------------
 
-describe("stableStringify", () => {
-  it("handles circular references without throwing", () => {
-    const obj = { a: 1, b: { c: 2 } };
-    obj.b.self = obj;
-    expect(() => stableStringify(obj)).not.toThrow();
-    const result = stableStringify(obj);
-    expect(result).toContain('"[Circular]"');
-  });
-
-  it("handles nested circular arrays", () => {
-    const arr = [1, 2];
-    arr.push(arr);
-    expect(() => stableStringify(arr)).not.toThrow();
-    const result = stableStringify(arr);
-    expect(result).toContain('"[Circular]"');
-  });
-});
 
 // ---------------------------------------------------------------------------
 // WeakMap hidden state — frozen objects

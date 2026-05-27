@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Container } from "@earendil-works/pi-tui";
 import { renderFlowExpanded, renderFlowCollapsed, renderFlowBody, renderMultiFlowExpanded } from "../src/tui/body-render.js";
-import { resetAnonymousFlowIdCounter } from "../src/tui/render.js";
 import { scrambleManager } from "../src/tui/scramble/index.js";
 import { emptyFlowUsage } from "../src/types/flow.js";
 import type { SingleResult } from "../src/types/flow.js";
@@ -26,7 +25,6 @@ function makeResult(overrides: Partial<SingleResult> = {}): SingleResult {
 
 beforeEach(() => {
 	scrambleManager.clear();
-	resetAnonymousFlowIdCounter();
 });
 
 describe("renderFlowExpanded", () => {

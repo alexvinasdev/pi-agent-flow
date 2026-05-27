@@ -9,7 +9,7 @@ import {
 	DECORATIVE_ICON_RE,
 } from './constants.js';
 
-export function makeAnimationSeed(text: string, timestamp: number): number {
+function makeAnimationSeed(text: string, timestamp: number): number {
 	let h = 2166136261;
 	for (let i = 0; i < text.length; i++) {
 		h ^= text.charCodeAt(i);
@@ -54,7 +54,7 @@ export function stripDecorativeIcons(text: string): string {
 	return text.replace(DECORATIVE_ICON_RE, '');
 }
 
-export function randomizedCenter(length: number, jitterRatio?: number, rng?: FastRNG): number {
+function randomizedCenter(length: number, jitterRatio?: number, rng?: FastRNG): number {
 	const min = Math.max(0, Math.floor(length * 0.2));
 	const max = Math.min(length - 1, Math.floor(length * 0.8));
 	if (max <= min) return Math.floor(length / 2);
@@ -112,7 +112,7 @@ export function isMinorStaticMutation(oldStr: string, newStr: string): boolean {
 	return same / maxLen >= 0.75;
 }
 
-export function selectScrambleChar(depth: number, dist: number, elapsed: number, seed?: number, textLen?: number): string {
+function selectScrambleChar(depth: number, dist: number, elapsed: number, seed?: number, textLen?: number): string {
 	const tickMs = (textLen !== undefined && textLen < 20) ? 300 : 150;
 	const tick = Math.floor(elapsed / tickMs);
 	if (seed !== undefined) {

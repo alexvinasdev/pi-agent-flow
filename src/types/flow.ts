@@ -144,7 +144,7 @@ export function aggregateFlowUsage(results: SingleResult[]): UsageStats {
 }
 
 /** Whether the child emitted a final assistant text response. */
-export function hasFlowOutput(r: Pick<SingleResult, "messages">): boolean {
+function hasFlowOutput(r: Pick<SingleResult, "messages">): boolean {
 	return getFlowFinalText(r.messages).trim().length > 0;
 }
 

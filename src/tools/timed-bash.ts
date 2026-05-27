@@ -68,7 +68,7 @@ export function classifyDuration(ms: number): TimingReport {
 }
 
 /** Format the timing appendix that gets appended to bash output. */
-export function formatTimingAppendix(report: TimingReport): string {
+function formatTimingAppendix(report: TimingReport): string {
 	return `\n\n[Execution time: ${report.label}]`;
 }
 

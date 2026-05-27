@@ -47,7 +47,7 @@ export function getLastToolCall(messages: Message[]): { type: "toolCall"; name: 
 }
 
 /** Count tool calls in the most recent assistant message (pending batch). */
-export function countPendingToolCalls(messages: Message[]): number {
+function countPendingToolCalls(messages: Message[]): number {
 	const lastMsg = messages[messages.length - 1];
 	if (!lastMsg || lastMsg.role !== "assistant") return 0;
 	let count = 0;
@@ -58,7 +58,7 @@ export function countPendingToolCalls(messages: Message[]): number {
 }
 
 /** Count pending operations, expanding batch tool calls into individual ops. */
-export function countPendingOps(messages: Message[]): number {
+function countPendingOps(messages: Message[]): number {
 	const pendingCount = countPendingToolCalls(messages);
 	if (pendingCount <= 0) return 0;
 	const lastMsg = messages[messages.length - 1];

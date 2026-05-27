@@ -17,7 +17,7 @@ import * as path from "node:path";
 import { logWarn } from "../config/log.js";
 import { getAgentDir } from "../config/paths.js";
 
-export type FlowScope = "user" | "project" | "both" | "bundled" | "all";
+type FlowScope = "user" | "project" | "both" | "bundled" | "all";
 
 export type FlowTier = "lite" | "flash" | "full";
 

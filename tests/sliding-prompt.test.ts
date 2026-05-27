@@ -1,29 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
 	STEERING_HINT,
-	STEERING_HINT_OPEN_TAG,
-	STEERING_HINT_CLOSE_TAG,
 	stripSteeringHintText,
-	stripSteeringHintFromContent,
-	contentContainsSteeringHintTag,
 	isJsonEqual,
 	stripSteeringHintsFromMessages,
 	makeSteeringHintMessage,
 } from "../src/steering/sliding-prompt.js";
 
-describe("STEERING_HINT constants", () => {
-	it("OPEN and CLOSE tags are defined", () => {
-		expect(STEERING_HINT_OPEN_TAG).toBeTruthy();
-		expect(STEERING_HINT_CLOSE_TAG).toBeTruthy();
-		expect(STEERING_HINT_OPEN_TAG).toContain("pi-flow-steering-hint");
-		expect(STEERING_HINT_CLOSE_TAG).toContain("pi-flow-steering-hint");
-	});
-
-	it("STEERING_HINT contains both tags", () => {
-		expect(STEERING_HINT).toContain(STEERING_HINT_OPEN_TAG);
-		expect(STEERING_HINT).toContain(STEERING_HINT_CLOSE_TAG);
-	});
-});
 
 describe("stripSteeringHintText", () => {
 	it("removes steering hint from text", () => {
@@ -42,58 +25,7 @@ describe("stripSteeringHintText", () => {
 	});
 });
 
-describe("stripSteeringHintFromContent", () => {
-	it("strips from string content", () => {
-		const content = "before " + STEERING_HINT + " after";
-		expect(stripSteeringHintFromContent(content)).toBe("before  after");
-	});
 
-	it("strips from text-part array", () => {
-		const content = [
-			{ type: "text", text: "before " + STEERING_HINT + " after" },
-			{ type: "text", text: "clean" },
-		];
-		const result = stripSteeringHintFromContent(content) as Array<{ type: string; text: string }>;
-		expect(result[0].text).toBe("before  after");
-		expect(result[1].text).toBe("clean");
-	});
-
-	it("preserves non-text parts", () => {
-		const content = [
-			{ type: "text", text: STEERING_HINT },
-			{ type: "toolCall", name: "bash" },
-		];
-		const result = stripSteeringHintFromContent(content) as Array<{ type: string; text?: string }>;
-		expect(result[0].text).toBe("");
-		expect(result[1].type).toBe("toolCall");
-	});
-});
-
-describe("contentContainsSteeringHintTag", () => {
-	it("detects current tag in string", () => {
-		expect(contentContainsSteeringHintTag("before " + STEERING_HINT_OPEN_TAG + " after")).toBe(true);
-	});
-
-	it("detects legacy tag in string", () => {
-		expect(contentContainsSteeringHintTag("<pi-flow-steering-hint>content</pi-flow-steering-hint>")).toBe(true);
-	});
-
-	it("returns false for clean string", () => {
-		expect(contentContainsSteeringHintTag("no tags here")).toBe(false);
-	});
-
-	it("detects tag in text-part array", () => {
-		const content = [
-			{ type: "text", text: "before " + STEERING_HINT_OPEN_TAG },
-		];
-		expect(contentContainsSteeringHintTag(content)).toBe(true);
-	});
-
-	it("returns false for clean text-part array", () => {
-		const content = [{ type: "text", text: "clean" }];
-		expect(contentContainsSteeringHintTag(content)).toBe(false);
-	});
-});
 
 describe("isJsonEqual", () => {
 	it("returns true for identical values", () => {

@@ -87,7 +87,7 @@ function isVerbatimCommand(cmd: string): boolean {
 // Public pipeline
 // ---------------------------------------------------------------------------
 
-export interface CompressionResult {
+interface CompressionResult {
 	stdout: string;
 	stderr: string;
 	savingsPct: number;

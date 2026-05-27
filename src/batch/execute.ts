@@ -191,7 +191,7 @@ export async function suggestSimilarFiles(
 // Error hints
 // ---------------------------------------------------------------------------
 
-export interface BatchError {
+interface BatchError {
 	error: string;
 	hint: string;
 	retryable: boolean;

@@ -39,7 +39,7 @@ export type Hunk =
 	| { type: "delete"; path: string }
 	| { type: "update"; path: string; movePath?: string; chunks: UpdateFileChunk[] };
 
-export interface ApplyPatchArgs {
+interface ApplyPatchArgs {
 	patch: string;
 	hunks: Hunk[];
 	environmentId?: string;
@@ -525,7 +525,7 @@ function deriveNewContentsFromChunks(
 // Apply engine
 // ---------------------------------------------------------------------------
 
-export interface AffectedPaths {
+interface AffectedPaths {
 	added: string[];
 	modified: string[];
 	deleted: string[];

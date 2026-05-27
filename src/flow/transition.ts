@@ -11,7 +11,7 @@ import type { FlowConfig } from "./agents.js";
 // Types
 // ---------------------------------------------------------------------------
 
-export interface TransitionState {
+interface TransitionState {
 	currentDepth: number;
 	effectiveMaxDepth: number;
 	canTransition: boolean;
@@ -62,7 +62,7 @@ export function buildLineage(flowName: string, parentFlowStack: string[]): strin
 	return ["root state", ...parentFlowStack, flowName].join(" → ");
 }
 
-export function buildParentLineageHint(_parentFlowStack: string[]): string {
+function buildParentLineageHint(_parentFlowStack: string[]): string {
 	return "";
 }
 
