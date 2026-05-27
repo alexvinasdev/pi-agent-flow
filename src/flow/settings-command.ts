@@ -10,6 +10,7 @@
 import { DynamicBorder } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import { loadFlowSettings, writeFlowSetting, loadFlowModelConfigs, writeGlobalFlowMode, writeFlowModelConfig, type FlowSettings } from "../config/config.js";
+import { logWarn } from "../config/log.js";
 import { configureSteering } from "../steering/sliding-prompt.js";
 import { configureStrategicHint } from "../steering/tool-utils.js";
 import { scrambleManager } from "../tui/scramble/index.js";
@@ -853,7 +854,7 @@ export function setupSettingsCommand(pi: ExtensionAPI): void {
 											try {
 												writeGlobalFlowMode(value);
 											} catch (e) {
-												/* ignore */
+												logWarn(`[pi-agent-flow] writeGlobalFlowMode failed in settings UI: ${e}`);
 											}
 										} else if (id.startsWith("modelConfig.")) {
 											const match = id.match(/^modelConfig\.(lite|flash|full)\.(primary|failover)$/);
