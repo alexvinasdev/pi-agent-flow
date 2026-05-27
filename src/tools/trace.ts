@@ -75,7 +75,7 @@ const WebDispatchOp = Type.Object({
 	}), { description: "Web operations matching the web tool schema." }),
 });
 
-export const DispatchOpSchema = Type.Union([BatchDispatchOp, BashDispatchOp, WebDispatchOp], {
+const DispatchOpSchema = Type.Union([BatchDispatchOp, BashDispatchOp, WebDispatchOp], {
 	description: "Pre-dispatch tool call with discriminated tool type and typed ops array.",
 });
 

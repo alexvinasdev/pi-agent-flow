@@ -2,7 +2,7 @@ import type { SharedContext } from "../core2/snapshot.js";
 import { computeInitialContextTokens, resolveDisplayContextTokens } from "./context-display.js";
 import { emptyFlowUsage, type SingleResult } from "../types/flow.js";
 
-export type FlowLivePhase = "boot" | "running" | "done";
+type FlowLivePhase = "boot" | "running" | "done";
 
 export interface FlowLiveState {
 	phase: FlowLivePhase;

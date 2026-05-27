@@ -42,8 +42,8 @@ import {
 } from "./audit-formatters.js";
 import { executeSingleFlow } from "./execute-single.js";
 
-export { preserveMetadata, createGhostResult, getFlowCycleViolations, shouldFailover, type CycleHistoryEntry } from "./cycle-guard.js";
-export { resolveAuditModel, buildReworkIntent, buildGroupAuditIntent, formatPriorAuditHistory, formatPriorBuildOutputs } from "./audit-formatters.js";
+export { preserveMetadata, createGhostResult, shouldFailover, type CycleHistoryEntry } from "./cycle-guard.js";
+export { buildReworkIntent, buildGroupAuditIntent, formatPriorAuditHistory, formatPriorBuildOutputs } from "./audit-formatters.js";
 
 // ---------------------------------------------------------------------------
 // Types

@@ -48,8 +48,8 @@ import {
 import { buildFlowArgs, getOptimizedTools, inheritedCliArgs } from "./flow-args.js";
 import { resolveFlowSpawn, writeFlowSessionToTempFile, cleanupFlowTempDir } from "./spawn-utils.js";
 
-export { makeUniqueDumpPath, cleanupStaleDumps } from "./dump-io.js";
-export { registerChildGroup, terminateAllChildGroups } from "./process-lifecycle.js";
+export { cleanupStaleDumps } from "./dump-io.js";
+export { terminateAllChildGroups } from "./process-lifecycle.js";
 export { buildFlowArgs, getOptimizedTools } from "./flow-args.js";
 
 function getEnvInt(name: string, fallback: number): number {

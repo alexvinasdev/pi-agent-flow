@@ -69,7 +69,6 @@ export {
 	detectDirection,
 } from './algorithm.js';
 
-export type { TransitionDirection } from './algorithm.js';
 
 export {
 	hashNoise,

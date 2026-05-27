@@ -16,7 +16,7 @@ import { getAgentDir, hasAgentDirOverride } from "./paths.js";
 import { atomicWriteFileSync } from "../io/atomic-write.js";
 
 
-export interface FlowModelTierConfig {
+interface FlowModelTierConfig {
 	primary?: string;
 	failover?: string[];
 }

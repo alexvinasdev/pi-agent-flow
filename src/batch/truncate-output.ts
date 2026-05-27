@@ -12,7 +12,7 @@ import {
 	RG_MAX_OUTPUT_LINES,
 } from "./constants.js";
 
-export interface TruncateOutputOptions {
+interface TruncateOutputOptions {
 	maxLines?: number;
 	maxBytes?: number;
 	maxBytesPerLine?: number;

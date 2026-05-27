@@ -606,7 +606,7 @@ function isBatchSectionHeader(line: string): boolean {
 }
 
 /** Replace batch section bodies with first 3 + last 3 lines as orientation. */
-export function stripBatchBodies(text: string): string {
+function stripBatchBodies(text: string): string {
 	const lines = text.replace(/\r\n/g, "\n").split("\n");
 	const out: string[] = [];
 	let i = 0;

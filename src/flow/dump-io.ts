@@ -11,7 +11,7 @@ import { logWarn, logError } from "../config/log.js";
 import { atomicWriteFileSync } from "../io/atomic-write.js";
 
 export const FLOW_DUMP_SNAPSHOT_ENV = "PI_FLOW_DUMP_SNAPSHOT";
-export const DEFAULT_DUMP_MAX_AGE_HOURS = 168;
+const DEFAULT_DUMP_MAX_AGE_HOURS = 168;
 
 export function resolveDumpMaxAgeHours(): number {
 	const raw = process.env.PI_FLOW_DUMP_MAX_AGE_HOURS;
@@ -31,7 +31,7 @@ export function makeUniqueDumpTxtPath(mdPath: string): string {
 	return mdPath.replace(/\.md$/, ".txt");
 }
 
-export function parseSessionSnapshotInfo(jsonl: string | null): { sessionId?: string; firstUserText?: string } {
+function parseSessionSnapshotInfo(jsonl: string | null): { sessionId?: string; firstUserText?: string } {
 	const result: { sessionId?: string; firstUserText?: string } = {};
 	if (!jsonl) return result;
 	for (const line of jsonl.split("\n")) {
@@ -71,7 +71,7 @@ export function parseSessionSnapshotInfo(jsonl: string | null): { sessionId?: st
 	return result;
 }
 
-export function sanitizeForFilesystem(text: string, maxLength: number): string {
+function sanitizeForFilesystem(text: string, maxLength: number): string {
 	const safe = text
 		.slice(0, maxLength)
 		.replace(/[^a-zA-Z0-9_-]/g, "_")

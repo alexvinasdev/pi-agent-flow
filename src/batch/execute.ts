@@ -59,7 +59,7 @@ function buildBatchReadSafetyWarning(): string {
 	return `[batch_read safety] Raw content truncated at ${TARGETED_READ_LINE_LIMIT} lines to preserve context. Adjust your 's' and 'l' parameters to read further.`;
 }
 
-export function readWithOffsetLimit(
+function readWithOffsetLimit(
 	content: string,
 	offset?: number,
 	limit?: number,
@@ -191,12 +191,6 @@ export async function suggestSimilarFiles(
 // Error hints
 // ---------------------------------------------------------------------------
 
-export interface BatchError {
-	error: string;
-	hint: string;
-	retryable: boolean;
-	suggestedFix?: string;
-}
 
 function getErrorHint(error: string): string {
 	if (error.includes("File not found") || error.includes("file not found"))
