@@ -118,7 +118,7 @@ const FileOp = Type.Object({
 	n: Type.Optional(
 		Type.Number({
 			minimum: 1,
-			description: "Max-count for o: 'rg'.",
+			description: "Max-count for o: 'rg' (matches per file). Broad searches on '.' auto-default to 50 when omitted.",
 		}),
 	),
 	u: Type.Optional(
@@ -201,7 +201,7 @@ const BatchReadOp = Type.Union([
 		n: Type.Optional(
 			Type.Number({
 				minimum: 1,
-				description: "Max-count for o: 'rg'.",
+				description: "Max-count for o: 'rg' (matches per file). Broad searches on '.' auto-default to 50 when omitted.",
 			}),
 		),
 		u: Type.Optional(
