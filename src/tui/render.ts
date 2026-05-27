@@ -56,13 +56,31 @@ function getContentRole(
 	return baseRole;
 }
 
+function applyScrambledContextLabel(
+	id: string,
+	ctxTokens: number,
+	maxCtxTokens: number | undefined,
+	now: number,
+	isComplete: boolean,
+): string {
+	const ctxLabel = formatContextLabel(ctxTokens, maxCtxTokens);
+	if (maxCtxTokens === undefined) {
+		return scrambleManager.updateCtx(id, ctxLabel, now, isComplete, true);
+	}
+	const slash = ctxLabel.indexOf("/");
+	const current = slash >= 0 ? ctxLabel.slice(0, slash) : ctxLabel;
+	const suffix = slash >= 0 ? ctxLabel.slice(slash) : "";
+	return scrambleManager.updateCtx(id, current, now, isComplete, true) + suffix;
+}
+
 function getLiveTextWithFallback(id: string): string | undefined {
 	const value = getLiveText(id);
 	if (value !== undefined) return value;
 	const fallbackId = id.includes("#") ? "collapsed" + id.slice(id.indexOf("#")) : "collapsed";
 	return getLiveText(fallbackId);
 }
-import { formatCompactStats, formatFlowTypeName, lowerFirstWord, truncateChars, tailText, getTruncationBudget, visibleLength, stripAnsi, formatModelLabel, formatContextLabel, formatTps } from "./render-utils.js";
+import { formatCompactStats, formatFlowTypeName, lowerFirstWord, truncateChars, tailText, getTruncationBudget, visibleLength, stripAnsi, formatModelLabel, formatContextLabel, formatTps, resolveDisplayContextTokens } from "./render-utils.js";
+import { estimateForkContextSeed, getFlowRenderBootstrap } from "./flow-render-bootstrap.js";
 
 function shortenPath(p: string): string {
 	const home = os.homedir();
@@ -466,7 +484,15 @@ export function renderFlowResult(
 ): Container | Text {
 	const details = result.details as FlowDetails | undefined;
 	const streamingText = result.content?.[0]?.type === "text" ? result.content[0].text : undefined;
-	const sharedContext = details?.sharedContext;
+	const bootstrap = getFlowRenderBootstrap(
+		(result as { _toolCallId?: string })._toolCallId
+			|| (args as { toolCallId?: string })?.toolCallId
+			|| (args as { id?: string })?.id,
+	);
+	const sharedContext =
+		details?.sharedContext
+		?? (args as { sharedContext?: FlowDetails["sharedContext"] })?.sharedContext
+		?? bootstrap?.sharedContext;
 
 	// Resolve a stable id for this flow widget. Once an id is stored in
 	// state we keep reusing it to prevent mid-render id switches that would
@@ -495,18 +521,35 @@ export function renderFlowResult(
 		// Ghost Dashboard: render a placeholder status line during the zero state
 		const flowRequest = args?.flow?.[0];
 		if (flowRequest) {
+			const ghostIntent = flowRequest.intent || "Processing...";
+			const ghostShared = sharedContext;
+			const ghostContextSeed =
+				bootstrap?.contextTokens
+				?? (resolveDisplayContextTokens({ contextTokens: 0, input: 0, output: 0 }, ghostShared)
+					|| estimateForkContextSeed(ghostShared, ghostIntent));
 			const ghostResult: SingleResult = {
 				type: flowRequest.type || "unknown",
 				agentSource: "user",
-				intent: flowRequest.intent || "Processing...",
+				intent: ghostIntent,
 				aim: flowRequest.aim ?? flowRequest.intent ?? "Processing...",
 				acceptance: flowRequest.acceptance,
 				exitCode: -1, // In progress
 				messages: [],
 				stderr: "",
-				usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 0, toolCalls: 0 },
-				...(flowRequest.model ? { model: flowRequest.model } : {}),
-				...(flowRequest.maxContextTokens !== undefined ? { maxContextTokens: flowRequest.maxContextTokens } : {}),
+				usage: {
+					input: 0,
+					output: 0,
+					cacheRead: 0,
+					cacheWrite: 0,
+					cost: 0,
+					contextTokens: ghostContextSeed,
+					turns: 0,
+					toolCalls: 0,
+				},
+				...(flowRequest.model || bootstrap?.model ? { model: flowRequest.model ?? bootstrap?.model } : {}),
+				...(flowRequest.maxContextTokens !== undefined || bootstrap?.maxContextTokens !== undefined
+					? { maxContextTokens: flowRequest.maxContextTokens ?? bootstrap?.maxContextTokens }
+					: {}),
 			};
 			const ghostId = resolvedToolCallId || 'ghost';
 			if (expanded) {
@@ -879,12 +922,17 @@ function renderFlowCollapsed(
 
 	// Build header stats: ctxLabel · t/s
 	const statsParts: string[] = [];
-	const ctxTokens = sharedContext?.totalTokens ?? r.usage.contextTokens;
+	const bootstrap = getFlowRenderBootstrap(id);
+	const ctxTokens = Math.max(
+		resolveDisplayContextTokens(r.usage, sharedContext),
+		bootstrap?.contextTokens ?? 0,
+	);
+	let displayStats = "";
 	if (r.maxContextTokens !== undefined || ctxTokens > 0) {
-		const ctxLabel = formatContextLabel(ctxTokens, r.maxContextTokens);
+		const ctxLabel = applyScrambledContextLabel(id, ctxTokens, r.maxContextTokens, now, isComplete);
 		statsParts.push(ctxLabel);
+		displayStats = statsParts.join(" · ");
 	}
-	let displayStats = statsParts.join(" · ");
 	if (r.usage.smoothedTps && r.usage.smoothedTps > 0) {
 		const tpsFormatted = formatTps(r.usage.smoothedTps);
 		statsParts.push(tpsFormatted);
@@ -1440,12 +1488,17 @@ function renderFlowHeader(
 	{
 		// Standard flow: model + stats
 		const statsParts: string[] = [];
-		if (r.maxContextTokens !== undefined || r.usage.contextTokens > 0) {
-			const ctxTokens = sharedContext?.totalTokens ?? r.usage.contextTokens;
-			const ctxLabel = formatContextLabel(ctxTokens, r.maxContextTokens);
+		const bootstrap = getFlowRenderBootstrap(flowId);
+		const ctxTokens = Math.max(
+			resolveDisplayContextTokens(r.usage, sharedContext),
+			bootstrap?.contextTokens ?? 0,
+		);
+		let displayStats = "";
+		if (r.maxContextTokens !== undefined || ctxTokens > 0) {
+			const ctxLabel = applyScrambledContextLabel(flowId, ctxTokens, r.maxContextTokens, now, flowComplete);
 			statsParts.push(ctxLabel);
+			displayStats = statsParts.join(" · ");
 		}
-		let displayStats = statsParts.join(" · ");
 		if (r.usage.smoothedTps && r.usage.smoothedTps > 0) {
 			const tpsFormatted = formatTps(r.usage.smoothedTps);
 			statsParts.push(tpsFormatted);
@@ -1454,9 +1507,9 @@ function renderFlowHeader(
 			const tpsNum = tpsFormatted.slice(0, -4); // remove " t/s" suffix
 			const scrambledTps = scrambleManager.updateTps(flowId, tpsNum, now, flowComplete, true);
 			if (scrambledTps !== tpsNum) {
-					displayStats = displayStats.replace(`${tpsNum} t/s`, `${scrambledTps} t/s`);
-				}
+				displayStats = displayStats.replace(`${tpsNum} t/s`, `${scrambledTps} t/s`);
 			}
+		}
 
 		const modelSegment = modelLabel ? `  ${modelLabel}` : "";
 		const statsSegment = ` · ${displayStats}`;

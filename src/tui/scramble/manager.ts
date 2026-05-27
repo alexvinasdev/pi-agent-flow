@@ -151,6 +151,7 @@ function createValueFlashState(): ValueFlashState {
 export class ScrambleStateManager {
 	private cache = new Map<string, Record<LineKey, LineState>>();
 	private tpsState = new Map<string, ValueFlashState>();
+	private ctxState = new Map<string, ValueFlashState>();
 	private genericCache = new Map<string, LineState>();
 	private randomPool: string[] = [];
 	private randomPoolIndex = 0;
@@ -756,6 +757,61 @@ export class ScrambleStateManager {
 		return this._renderValueFlash(state, tpsText, now);
 	}
 
+	updateCtx(id: string, ctxText: string, now: number, isComplete: boolean = false, staticLine: boolean = false): string {
+		if (!this.animationConfig.enabled) return ctxText;
+		if (!ctxText || ctxText.trim() === "-") return ctxText;
+		if (isComplete) {
+			const s = this.ctxState.get(id);
+			if (!s) return ctxText;
+		}
+		let state = this.ctxState.get(id);
+		const isFirstCall = !state;
+		if (!state) {
+			state = createValueFlashState();
+			state.prev = ctxText;
+			state.lastValueChangeTime = now;
+			this.ctxState.set(id, state);
+			if (staticLine) {
+				return ctxText;
+			}
+		}
+		if (!isComplete && state.completed) {
+			state.completed = false;
+			state.prev = "";
+			state.glitchQueue = [];
+			state.startTime = 0;
+			state.lastGlitchTime = 0;
+			state.lastFlashTime = 0;
+		}
+		if (isComplete) {
+			state.completed = true;
+			state.glitchQueue = [];
+		}
+		if (state.completed) return ctxText;
+		const cooldownElapsed = now - state.lastFlashTime >= TPS_FLASH_COOLDOWN_MS;
+		if (state.prev !== ctxText) {
+			let shouldFlash = staticLine ? state.startTime === 0 : true;
+			const prevNum = parseFloat(state.prev.replace(/[kM]/g, ""));
+			const newNum = parseFloat(ctxText.replace(/[kM]/g, ""));
+			if (!isNaN(prevNum) && !isNaN(newNum) && prevNum !== 0) {
+				const deltaPct = Math.abs(newNum - prevNum) / prevNum;
+				const timeSinceLastChange = state.lastValueChangeTime > 0 ? now - state.lastValueChangeTime : 0;
+				shouldFlash = deltaPct > TPS_HYSTERESIS_PCT || timeSinceLastChange > TPS_HYSTERESIS_MS;
+			}
+			state.lastValueChangeTime = now;
+			if (shouldFlash && cooldownElapsed) {
+				this._setupValueFlash(state, ctxText, now);
+				state.lastFlashTime = now;
+			}
+			state.prev = ctxText;
+		}
+		if (isFirstCall && staticLine && state.startTime === 0 && cooldownElapsed) {
+			this._setupValueFlash(state, ctxText, now);
+			state.lastFlashTime = now;
+		}
+		return this._renderValueFlash(state, ctxText, now);
+	}
+
 	// -----------------------------------------------------------------------
 	// Animation status helpers
 	// -----------------------------------------------------------------------
@@ -807,6 +863,7 @@ export class ScrambleStateManager {
 			return false;
 		};
 		if (checkValueState(this.tpsState)) return true;
+		if (checkValueState(this.ctxState)) return true;
 		return false;
 	}
 
@@ -823,6 +880,13 @@ export class ScrambleStateManager {
 				if (!isGlitchComplete(state.glitchQueue, frame)) return true;
 			}
 		}
+		for (const state of this.ctxState.values()) {
+			if (state.completed) continue;
+			if (state.glitchQueue.length > 0) {
+				const frame = Math.floor((now - state.startTime) / GLITCH_FRAME_MS);
+				if (!isGlitchComplete(state.glitchQueue, frame)) return true;
+			}
+		}
 		for (const state of this.genericCache.values()) {
 			if (this.isLineAnimating(state, now)) return true;
 		}
@@ -832,6 +896,7 @@ export class ScrambleStateManager {
 	clear(): void {
 		this.cache.clear();
 		this.tpsState.clear();
+		this.ctxState.clear();
 		this.genericCache.clear();
 	}
 
@@ -847,6 +912,11 @@ export class ScrambleStateManager {
 		for (const [id, state] of this.tpsState) {
 			if (state.completed) {
 				this.tpsState.delete(id);
+			}
+		}
+		for (const [id, state] of this.ctxState) {
+			if (state.completed) {
+				this.ctxState.delete(id);
 			}
 		}
 		for (const [key, state] of this.genericCache) {
@@ -882,6 +952,12 @@ export class ScrambleStateManager {
 			tpsState.completed = true;
 			tpsState.glitchQueue = [];
 			tpsState.glitchFrame = 0;
+		}
+		const ctxFlash = this.ctxState.get(id);
+		if (ctxFlash) {
+			ctxFlash.completed = true;
+			ctxFlash.glitchQueue = [];
+			ctxFlash.glitchFrame = 0;
 		}
 		const prefix = `${id}#`;
 		for (const [key, state] of this.genericCache) {

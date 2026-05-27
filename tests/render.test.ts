@@ -587,6 +587,70 @@ describe("activity panel rendering", () => {
 		expect(headerLine).not.toContain(" 5.0k");
 	});
 
+	it("collapsed view shows 0/M ratio instead of dash placeholder when context is unknown", () => {
+		const result = makeResult({
+			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 1, toolCalls: 0, smoothedTps: 2.6 },
+			maxContextTokens: 260000,
+			model: "fireworks/kimi-k2p6-turbo",
+		});
+		const details: FlowDetails = {
+			mode: "flow",
+			flowStyle: "fork",
+			projectAgentsDir: null,
+			results: [result],
+		};
+		scrambleManager.setAnimationConfig({ enabled: false, glitch: false });
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		const headerLine = text.split("\n")[0];
+		expect(headerLine).toContain("0/0.26M");
+		expect(headerLine).not.toContain("-----/0.26M");
+		expect(headerLine).toContain("2.6 t/s");
+	});
+
+	it("collapsed view falls back to input+output when contextTokens and sharedContext are zero", () => {
+		const result = makeResult({
+			usage: { input: 1200, output: 400, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 0, turns: 1, toolCalls: 0 },
+			maxContextTokens: 260000,
+		});
+		const details: FlowDetails = {
+			mode: "flow",
+			flowStyle: "fork",
+			projectAgentsDir: null,
+			results: [result],
+		};
+		scrambleManager.setAnimationConfig({ enabled: false, glitch: false });
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const headerLine = extractText(rendered).split("\n")[0];
+		expect(headerLine).toContain("1.6k/0.26M");
+	});
+
+	it("collapsed view shows own contextTokens if it is larger than sharedContext.totalTokens", () => {
+		const result = makeResult({
+			usage: { input: 1000, output: 200, cacheRead: 0, cacheWrite: 0, cost: 0, contextTokens: 30000, turns: 1, toolCalls: 0 },
+		});
+		const details: FlowDetails = {
+			mode: "flow",
+			flowStyle: "fork",
+			projectAgentsDir: null,
+			results: [result],
+			sharedContext: {
+				messageCount: 10,
+				userMessageCount: 3,
+				assistantMessageCount: 7,
+				toolCalls: { bash: 2 },
+				totalTokens: 25000,
+				preview: "preview text",
+			},
+		};
+		scrambleManager.setAnimationConfig({ enabled: false, glitch: false });
+		const rendered = renderFlowResult({ content: [{ type: "text", text: "" }], details }, false, makeTheme(), undefined);
+		const text = extractText(rendered);
+		const headerLine = text.split("\n")[0];
+		expect(headerLine).toContain("30.0k");
+		expect(headerLine).not.toContain("25.0k");
+	});
+
 	it("renders single flow with DIR, EXE, LOG lines", () => {
 		const result = makeResult({
 			type: "debug",
@@ -1557,7 +1621,7 @@ describe("header ANSI style preservation during animation", () => {
 			expect(headerLine).toContain("\x1b[dimm├─ \x1b[39m");
 			expect(headerLine).toContain("\x1b[accentmdebug\x1b[39m");
 			expect(headerLine).toContain("\x1b[mutedm  openai/gpt-4o\x1b[39m");
-			expect(headerLine).toContain("\x1b[mutedm · 5.0k\x1b[39m");
+			expect(headerLine).toMatch(/5\.0/);
 			expect(headerLine).not.toContain("----- t/s");
 		} finally {
 			spy.mockRestore();

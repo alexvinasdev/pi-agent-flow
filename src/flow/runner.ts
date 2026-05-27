@@ -12,7 +12,7 @@ import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { type FlowConfig, getFlowTier } from "./agents.js";
 import { getInheritedCliArgs } from "../snapshot/cli-args.js";
-import { processFlowJsonLine, drainStreamingText, drainStreamingEstimate, drainToolCallEstimate, drainCtxEstimate, updateSmoothedTps, drainSmoothedTps } from "../snapshot/runner-events.js";
+import { processFlowJsonLine, drainStreamingText, drainStreamingEstimate, drainToolCallEstimate, drainCtxEstimate, updateSmoothedTps, drainSmoothedTps, getCtxState } from "../snapshot/runner-events.js";
 import {
 	type SingleResult,
 	type FlowDetails,
@@ -20,6 +20,7 @@ import {
 	getFlowOutput,
 	normalizeFlowResult,
 } from "../types/flow.js";
+import { parseSharedContext } from "../core2/snapshot.js";
 import { extractStructuredOutput, generateCommandsFromHistory } from "../snapshot/structured-output.js";
 import { setLiveText } from '../tui/scramble/index.js';
 import { logWarn, logError } from '../config/log.js';
@@ -137,7 +138,9 @@ function mergeStreamingUsage(
 	return {
 		...actual,
 		...(estimatedOutputTokens > 0 ? { output: Math.max(actual.output, estimatedOutputTokens) } : {}),
-		...(ctxEstimate > 0 ? { contextTokens: Math.max(actual.contextTokens, ctxEstimate) } : {}),
+		...(ctxEstimate > 0 || actual.contextTokens > 0
+			? { contextTokens: Math.max(actual.contextTokens, ctxEstimate) }
+			: {}),
 		// Show the live EMA value so the dashboard can rise and fall smoothly.
 		...(smoothedTps > 0 ? { smoothedTps } : {}),
 	};
@@ -673,6 +676,9 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 	const deadlineAtMs = effectiveTimeout > 0 ? startedAtMs + effectiveTimeout : undefined;
 	const resolvedModel = model ?? flow.model ?? inheritedCliArgs.fallbackModel;
 	const resolvedMaxContextTokens = opts.maxContextTokens ?? inheritedCliArgs.maxContextTokens;
+	const sharedContext = forkSessionSnapshotJsonl ? parseSharedContext(forkSessionSnapshotJsonl) : undefined;
+	const initialContextTokens = sharedContext?.totalTokens || 0;
+
 	const result: SingleResult = {
 		type: normalizedFlowName,
 		agentSource: flow.source,
@@ -682,12 +688,20 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 		exitCode: -1,
 		messages: [],
 		stderr: "",
-		usage: emptyFlowUsage(),
+		usage: {
+			...emptyFlowUsage(),
+			contextTokens: initialContextTokens,
+		},
 		model: resolvedModel,
 		startedAtMs,
 		...(deadlineAtMs !== undefined ? { deadlineAtMs } : {}),
 		...(resolvedMaxContextTokens !== undefined ? { maxContextTokens: resolvedMaxContextTokens } : {}),
 	};
+
+	if (initialContextTokens > 0) {
+		const ctxState = getCtxState(result);
+		ctxState.baseline = initialContextTokens;
+	}
 
 	let liveStreamingText = "";
 	let liveEstimatedOutputTokens = 0;
@@ -773,6 +787,17 @@ export async function runFlow(opts: RunFlowOptions): Promise<SingleResult> {
 		// Extract the activation prompt once for reuse by both dump and debug blocks.
 		const promptIndex = piArgs.indexOf("-p");
 		const prompt = promptIndex >= 0 ? piArgs[promptIndex + 1] : "";
+
+		// Estimate the prompt overhead for the first turn and add it to the initial context tokens.
+		const promptTokensEstimate = prompt ? Math.floor(prompt.length / 4) : 0;
+		result.usage.contextTokens = initialContextTokens + promptTokensEstimate;
+		const ctxState = getCtxState(result);
+		ctxState.baseline = result.usage.contextTokens;
+
+		// Push context to the host before the child spawns so the first paint is not "-----/max".
+		if (onUpdate) {
+			emitUpdate();
+		}
 
 		// Dump verbatim child payload to disk for debugging when requested.
 		const dumpPath = process.env[FLOW_DUMP_SNAPSHOT_ENV] || inheritedCliArgs.dumpPath;

@@ -11,6 +11,11 @@ import { setupNotify } from "./notify/notify.js";
 import { discoverFlows, getFlowTier, type FlowConfig, type FlowTier } from "./flow/agents.js";
 import { getInheritedCliArgs } from "./snapshot/cli-args.js";
 import { renderFlowCall, renderFlowResult } from "./tui/render.js";
+import {
+	clearFlowRenderBootstrap,
+	estimateForkContextSeed,
+	setFlowRenderBootstrap,
+} from "./tui/flow-render-bootstrap.js";
 import { DEFAULT_FLOW_COLORS } from "./tui/flow-colors.js";
 import { terminateAllChildGroups } from "./flow/runner.js";
 import { executeFlows } from "./flow/executor.js";
@@ -459,13 +464,36 @@ export default function (pi: ExtensionAPI) {
 	// net, then insert the fresh hint as a separate message.
 	// Skipped for child flows (depth > 0) — they have explicit <mission> directives.
 	pi.on("context", async (event) => {
-		if (currentDepth > 0) return undefined;
+		// Defensive normalization: ensure toolResult content is always a block array
+		// so that downstream providers (e.g. OpenAI / Anthropic adapters) don't explode
+		// on .filter() calls if a tool returned a raw string.
+		const normalizeToolMessages = (msgs: any[]): { messages: any[]; changed: boolean } => {
+			let changed = false;
+			const normalized = msgs.map((msg) => {
+				if (msg && (msg.role === "toolResult" || msg.role === "tool") && !Array.isArray(msg.content)) {
+					const text = typeof msg.content === "string" ? msg.content : "";
+					changed = true;
+					return {
+						...msg,
+						content: text ? [{ type: "text", text }] : [],
+					};
+				}
+				return msg;
+			});
+			return { messages: normalized, changed };
+		};
+
+		const { messages: normalizedMessages, changed: normalizedChanged } = normalizeToolMessages(event.messages);
+
+		if (currentDepth > 0) {
+			return normalizedChanged ? { messages: normalizedMessages } : undefined;
+		}
 
 		// Always strip old steering hint messages to prevent accumulation
-		const { messages: steeringStrippedMessages, changed: steeringChanged } = stripSteeringHintsFromMessages(event.messages);
+		const { messages: steeringStrippedMessages, changed: steeringChanged } = stripSteeringHintsFromMessages(normalizedMessages);
 		// Also strip directive hints (adaptive hints appended to tool results)
 		const { messages, changed: directiveChanged } = stripDirectivesFromMessages(steeringStrippedMessages);
-		const messagesChanged = steeringChanged || directiveChanged;
+		const messagesChanged = normalizedChanged || steeringChanged || directiveChanged;
 
 		// Find latest user message
 		const userIndices = messages
@@ -592,7 +620,11 @@ export default function (pi: ExtensionAPI) {
 				const sharedContext = parseSharedContext(forkSessionSnapshotJsonl);
 				const makeDetails = makeFlowDetailsFactory(discovery.projectFlowsDir, sharedContext);
 
-
+				const firstFlowIntent = params.flow[0]?.intent ?? "";
+				setFlowRenderBootstrap(toolCallId, {
+					sharedContext,
+					contextTokens: estimateForkContextSeed(sharedContext, firstFlowIntent),
+				});
 
 				let activeGoal = getGoalForSession(ctx.cwd, sessionRegistry.getSessionId(ctx.cwd));
 				if (!activeGoal) {
@@ -617,55 +649,60 @@ export default function (pi: ExtensionAPI) {
 					})
 				);
 
-				const result = await executeFlows(
-					{
-						flows,
-						currentDepth,
-						maxDepth,
-						ancestorFlowStack,
-						preventCycles,
-						toolOptimize: resolved.toolOptimize,
-						structuredOutput: resolved.structuredOutput,
-						cwd: ctx.cwd,
-						loadedFlowModelConfigs: resolved.loadedFlowModelConfigs,
-						maxConcurrency: resolved.maxConcurrency,
-						debugMode: resolved.debugMode,
-						defaultComplexity: resolved.defaultComplexity,
-						signal,
-						onUpdate,
-						makeDetails,
-						getFlag: (name: string) => name === "flow-mode" ? resolved!.activeRuntimeFlowMode : pi.getFlag(name),
-						tierOverrideResolver: getTierOverride,
-						fallbackModel: inheritedCliArgs.fallbackModel,
-						forkSessionSnapshotJsonl,
-						projectFlowsDir: discovery.projectFlowsDir,
-						sessionManager: ctx.sessionManager,
-						hasUI: ctx.hasUI,
-						uiConfirm: (title, body) => ctx.ui.confirm(title, body),
-						onFlowMetrics: (metrics) => { if (typeof pi.emit === "function") pi.emit("pi-agent-flow:complete", metrics); },
-						confirmProjectFlows: params.confirmProjectFlows,
-						goalContext,
-						goalContinuationCallback: async (results) => {
-							const goal = getGoalForSession(ctx.cwd, sessionRegistry.getSessionId(ctx.cwd));
-							if (!goal) return;
-							for (const r of results) {
-								recordFlowCompletion(ctx.cwd, { type: r.type, intent: r.intent, aim: r.aim });
-								addTokens(ctx.cwd, r.usage.input + r.usage.output);
-							}
+				let result: Awaited<ReturnType<typeof executeFlows>>;
+				try {
+					result = await executeFlows(
+						{
+							flows,
+							currentDepth,
+							maxDepth,
+							ancestorFlowStack,
+							preventCycles,
+							toolOptimize: resolved.toolOptimize,
+							structuredOutput: resolved.structuredOutput,
+							cwd: ctx.cwd,
+							loadedFlowModelConfigs: resolved.loadedFlowModelConfigs,
+							maxConcurrency: resolved.maxConcurrency,
+							debugMode: resolved.debugMode,
+							defaultComplexity: resolved.defaultComplexity,
+							signal,
+							onUpdate,
+							makeDetails,
+							getFlag: (name: string) => name === "flow-mode" ? resolved!.activeRuntimeFlowMode : pi.getFlag(name),
+							tierOverrideResolver: getTierOverride,
+							fallbackModel: inheritedCliArgs.fallbackModel,
+							forkSessionSnapshotJsonl,
+							projectFlowsDir: discovery.projectFlowsDir,
+							sessionManager: ctx.sessionManager,
+							hasUI: ctx.hasUI,
+							uiConfirm: (title, body) => ctx.ui.confirm(title, body),
+							onFlowMetrics: (metrics) => { if (typeof pi.emit === "function") pi.emit("pi-agent-flow:complete", metrics); },
+							confirmProjectFlows: params.confirmProjectFlows,
+							goalContext,
+							goalContinuationCallback: async (results) => {
+								const goal = getGoalForSession(ctx.cwd, sessionRegistry.getSessionId(ctx.cwd));
+								if (!goal) return;
+								for (const r of results) {
+									recordFlowCompletion(ctx.cwd, { type: r.type, intent: r.intent, aim: r.aim });
+									addTokens(ctx.cwd, r.usage.input + r.usage.output);
+								}
+							},
 						},
-					},
-					params.flow.map((f: Static<typeof FlowItem>, i: number) => ({
-						type: f.type,
-						intent: f.intent,
-						aim: f.aim,
-						acceptance: f.acceptance,
-						cwd: f.cwd,
-						complexity: f.complexity,
-						preDispatchResults: preDispatchResults[i],
-					})),
-					toolCallId,
-					params.auditLoop ?? 0,
-				);
+						params.flow.map((f: Static<typeof FlowItem>, i: number) => ({
+							type: f.type,
+							intent: f.intent,
+							aim: f.aim,
+							acceptance: f.acceptance,
+							cwd: f.cwd,
+							complexity: f.complexity,
+							preDispatchResults: preDispatchResults[i],
+						})),
+						toolCallId,
+						params.auditLoop ?? 0,
+					);
+				} finally {
+					clearFlowRenderBootstrap(toolCallId);
+				}
 
 				if (result.failed) {
 					const text = result.content?.[0]?.text ?? "Flow execution failed";

@@ -12,7 +12,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { Message } from "@earendil-works/pi-ai";
 import { runFlow } from "../flow/runner.js";
-import { discoverFlows, getFlowTier } from "../flow/agents.js";
+import { discoverFlows, getFlowTier, type FlowConfig } from "../flow/agents.js";
 import { buildCore2Snapshot, parseSharedContext } from "../core2/snapshot.js";
 import {
 	resolveFlowModelCandidates,
@@ -22,6 +22,13 @@ import {
 	type FlowModelStrategy,
 } from "../config/config.js";
 import { renderFlowCall, renderFlowResult } from "../tui/render.js";
+import {
+	clearFlowRenderBootstrap,
+	estimateForkContextSeed,
+	getFlowRenderBootstrap,
+	setFlowRenderBootstrap,
+} from "../tui/flow-render-bootstrap.js";
+import { emptyFlowUsage } from "../types/flow.js";
 import { DEFAULT_FLOW_COLORS } from "../tui/flow-colors.js";
 import { setLiveText } from "../tui/scramble/index.js";
 import { getFlowOutput, type SingleResult, type FlowDetails } from "../types/flow.js";
@@ -204,6 +211,48 @@ export interface TraceToolOptions {
 	fallbackModel?: string;
 }
 
+function resolveTraceRuntime(
+	opts: TraceToolOptions,
+	traceFlow: FlowConfig,
+	ctx: ExtensionContext,
+	toolCallId: string,
+	intent: string,
+) {
+	const tier = (traceFlow.tier ?? "lite") as "lite" | "flash" | "full";
+	let selectedStrategy: FlowModelStrategy | undefined;
+	const loadedFlowModelConfigs = opts.getLoadedFlowModelConfigs?.();
+	if (loadedFlowModelConfigs) {
+		const selectedFlowModelConfig = selectFlowModelStrategy(
+			loadedFlowModelConfigs.configs,
+			loadedFlowModelConfigs.selectedName,
+		);
+		selectedStrategy = selectedFlowModelConfig.strategy;
+	}
+	const { candidates } = resolveFlowModelCandidates({
+		tier,
+		flowModel: traceFlow.model,
+		cliTierOverride: opts.tierOverrideResolver?.(tier),
+		strategy: selectedStrategy ?? {},
+		fallbackModel: opts.fallbackModel,
+	});
+	const resolvedModel = candidates[0];
+	const maxContextTokens = resolveModelContextWindow(resolvedModel);
+	const forkSessionSnapshotJsonl = buildCore2Snapshot(ctx.sessionManager, {
+		activeToolCallId: toolCallId,
+		tier: traceFlow.tier ?? getFlowTier("trace"),
+	});
+	const sharedContext = parseSharedContext(forkSessionSnapshotJsonl);
+	const contextSeed = estimateForkContextSeed(sharedContext, intent);
+	return {
+		resolvedModel,
+		maxContextTokens,
+		forkSessionSnapshotJsonl,
+		sharedContext,
+		contextSeed,
+		intent,
+	};
+}
+
 export function createTraceTool(opts: TraceToolOptions = {}) {
 	let lastResolvedModel: string | undefined;
 	let lastResolvedMaxCtx: number | undefined;
@@ -244,18 +293,16 @@ export function createTraceTool(opts: TraceToolOptions = {}) {
 				throw new Error("Trace agent not found. Expected agents/trace.md to be present.");
 			}
 
-			const preDispatch = params.dispatch?.length
-				? await executeDispatchOps(params.dispatch, params.cwd ?? ctx.cwd, ctx, signal)
-				: undefined;
-			const preDispatchResults = preDispatch?.promptString;
-			const preDispatchMessages = preDispatch?.messages ?? [];
+			const intent = params.intent ?? traceFlow.description;
+			const runtime = resolveTraceRuntime(opts, traceFlow, ctx, toolCallId, intent);
+			const {
+				resolvedModel,
+				maxContextTokens,
+				forkSessionSnapshotJsonl,
+				sharedContext,
+				contextSeed,
+			} = runtime;
 
-			const forkSessionSnapshotJsonl = buildCore2Snapshot(ctx.sessionManager, {
-				activeToolCallId: toolCallId,
-				tier: traceFlow.tier ?? getFlowTier("trace"),
-			});
-
-			const sharedContext = parseSharedContext(forkSessionSnapshotJsonl);
 			const makeDetails = (results: SingleResult[]): FlowDetails => ({
 				mode: "flow",
 				flowStyle: "fork",
@@ -264,36 +311,28 @@ export function createTraceTool(opts: TraceToolOptions = {}) {
 				sharedContext,
 			});
 
-			// Resolve model and context window (mirrors executeSingleFlow in executor.ts)
-			const tier = traceFlow.tier ?? "lite";
-			let selectedStrategy: FlowModelStrategy | undefined;
-			const loadedFlowModelConfigs = opts.getLoadedFlowModelConfigs?.();
-			if (loadedFlowModelConfigs) {
-				const selectedFlowModelConfig = selectFlowModelStrategy(
-					loadedFlowModelConfigs.configs,
-					loadedFlowModelConfigs.selectedName,
-				);
-				selectedStrategy = selectedFlowModelConfig.strategy;
-			}
-			const { candidates } = resolveFlowModelCandidates({
-				tier,
-				flowModel: traceFlow.model,
-				cliTierOverride: opts.tierOverrideResolver?.(tier),
-				strategy: selectedStrategy ?? {},
-				fallbackModel: opts.fallbackModel,
-			});
-			const resolvedModel = candidates[0];
-			const maxContextTokens = resolveModelContextWindow(resolvedModel);
-
-			// Persist for renderResult ghost fallback
 			lastResolvedModel = resolvedModel;
 			lastResolvedMaxCtx = maxContextTokens;
+			setFlowRenderBootstrap(toolCallId, {
+				sharedContext,
+				model: resolvedModel,
+				maxContextTokens,
+				contextTokens: contextSeed,
+			});
 
-			const result = await runFlow({
+			const preDispatch = params.dispatch?.length
+				? await executeDispatchOps(params.dispatch, params.cwd ?? ctx.cwd, ctx, signal)
+				: undefined;
+			const preDispatchResults = preDispatch?.promptString;
+			const preDispatchMessages = preDispatch?.messages ?? [];
+
+			let result: SingleResult;
+			try {
+				result = await runFlow({
 				cwd: ctx.cwd,
 				flows: discovery.flows,
 				flowName: "trace",
-				intent: params.intent ?? traceFlow.description,
+				intent,
 				aim: "",
 				taskCwd: params.cwd,
 				forkSessionSnapshotJsonl,
@@ -319,7 +358,10 @@ export function createTraceTool(opts: TraceToolOptions = {}) {
 						onUpdate({ ...partial, _toolCallId: toolCallId });
 					}
 					: undefined,
-			});
+				});
+			} finally {
+				clearFlowRenderBootstrap(toolCallId);
+			}
 
 			const rawOutput = getFlowOutput(result.messages) || "Trace completed.";
 			const traceOutput = extractTraceStructuredOutput(rawOutput) ?? { note: rawOutput, tool_ids: [] };
@@ -334,7 +376,13 @@ export function createTraceTool(opts: TraceToolOptions = {}) {
 				outputText += "\n\n" + evidence;
 			}
 
-			const success = result.exitCode === 0;
+			// Inject enriched evidence into messages so renderer shows it after completion.
+		result.messages.push({
+			role: "assistant",
+			content: [{ type: "text", text: outputText }],
+		});
+
+		const success = result.exitCode === 0;
 
 			return {
 				content: [{ type: "text" as const, text: outputText }],
@@ -348,20 +396,26 @@ export function createTraceTool(opts: TraceToolOptions = {}) {
 			renderFlowCall(args, theme, { ...DEFAULT_FLOW_COLORS, bodyVerbosity: opts.getSettings?.()?.bodyVerbosity ?? "lite" }),
 
 		renderResult: (result: any, { expanded }: any, theme: any, args: any) => {
-			const enrichedArgs = args?.flow?.[0]
-				? args
-				: {
-						...(args || {}),
-						flow: [
-							{
-								type: "trace",
-								intent: args?.intent || "Trace mode",
-								aim: "",
-								model: lastResolvedModel,
-								maxContextTokens: lastResolvedMaxCtx,
-							},
-						],
-					};
+			const details = result?.details as FlowDetails | undefined;
+			const toolCallId = result?._toolCallId || args?.toolCallId || args?.id;
+			const bootstrap = getFlowRenderBootstrap(toolCallId);
+			const enrichedArgs = {
+				...(args?.flow?.[0]
+					? args
+					: {
+							...(args || {}),
+							flow: [
+								{
+									type: "trace",
+									intent: args?.intent || "Trace mode",
+									aim: "",
+									model: bootstrap?.model ?? lastResolvedModel,
+									maxContextTokens: bootstrap?.maxContextTokens ?? lastResolvedMaxCtx,
+								},
+							],
+						}),
+				sharedContext: details?.sharedContext ?? bootstrap?.sharedContext,
+			};
 			return renderFlowResult(result, expanded, theme, enrichedArgs, { ...DEFAULT_FLOW_COLORS, bodyVerbosity: opts.getSettings?.()?.bodyVerbosity ?? "lite" });
 		},
 	};

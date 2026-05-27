@@ -140,14 +140,14 @@ export function buildCore2Snapshot(
 function slimAssistantUsage(usage: unknown): Record<string, number> | undefined {
 	if (!usage || typeof usage !== "object") return undefined;
 	const u = usage as Record<string, unknown>;
-	const input = typeof u.input === "number" ? u.input : 0;
-	const output = typeof u.output === "number" ? u.output : 0;
-	const cacheRead = typeof u.cacheRead === "number" ? u.cacheRead : 0;
-	const cacheWrite = typeof u.cacheWrite === "number" ? u.cacheWrite : 0;
+	const input = typeof u.input === "number" ? u.input : (typeof u.prompt_tokens === "number" ? u.prompt_tokens : 0);
+	const output = typeof u.output === "number" ? u.output : (typeof u.completion_tokens === "number" ? u.completion_tokens : 0);
+	const cacheRead = typeof u.cacheRead === "number" ? u.cacheRead : (typeof u.cache_read === "number" ? u.cache_read : 0);
+	const cacheWrite = typeof u.cacheWrite === "number" ? u.cacheWrite : (typeof u.cache_write === "number" ? u.cache_write : 0);
 	const totalTokens =
 		typeof u.totalTokens === "number"
 			? u.totalTokens
-			: input + output + cacheRead + cacheWrite;
+			: (typeof u.total_tokens === "number" ? u.total_tokens : input + output + cacheRead + cacheWrite);
 	if (totalTokens <= 0 && input <= 0 && output <= 0) return undefined;
 	return { input, output, cacheRead, cacheWrite, totalTokens };
 }
@@ -281,7 +281,7 @@ function maybeStripCompaction(entry: unknown): unknown | null {
 			type: "message",
 			message: {
 				role: "system",
-				content: `[Context Compacted] ${summary}${tokensSaved ? ` (${tokensSaved} tokens summarized)` : ""}`,
+				content: [{ type: "text", text: `[Context Compacted] ${summary}${tokensSaved ? ` (${tokensSaved} tokens summarized)` : ""}` }],
 			},
 		};
 	}
@@ -489,7 +489,7 @@ function compressSnapshotEntry(entry: unknown, tier: FlowTier | undefined): unkn
 
 	const toolName = typeof msg.toolName === "string" ? msg.toolName : typeof msg.name === "string" ? msg.name : undefined;
 	const placeholder = toolName ? `[${role}: ${toolName}]` : `[${role} result omitted]`;
-	msg.content = placeholder;
+	msg.content = [{ type: "text", text: placeholder }];
 	return { ...e, message: msg };
 }
 
@@ -784,13 +784,61 @@ export function parseSharedContext(snapshotJsonl: string | null): SharedContext 
 				messageCount++;
 				if (msg.role === "user") {
 					userMessageCount++;
-					if (!preview && typeof msg.content === "string") {
-						preview = msg.content;
+					if (!preview) {
+						if (typeof msg.content === "string") {
+							preview = msg.content;
+						} else if (Array.isArray(msg.content)) {
+							for (const part of msg.content) {
+								if (part && part.type === "text" && typeof part.text === "string") {
+									preview = part.text;
+									break;
+								}
+							}
+						}
 					}
 				} else if (msg.role === "assistant") {
 					assistantMessageCount++;
-					if (msg.usage && typeof msg.usage.totalTokens === "number") {
-						totalTokens = msg.usage.totalTokens;
+					const usage = entry.usage || msg.usage;
+					if (usage && typeof usage === "object") {
+						const u = usage as Record<string, unknown>;
+						const explicit =
+							typeof u.totalTokens === "number"
+								? u.totalTokens
+								: typeof u.total_tokens === "number"
+									? u.total_tokens
+									: undefined;
+						if (typeof explicit === "number" && explicit > 0) {
+							totalTokens = explicit;
+						} else {
+							const input =
+								typeof u.input === "number"
+									? u.input
+									: typeof u.prompt_tokens === "number"
+										? u.prompt_tokens
+										: 0;
+							const output =
+								typeof u.output === "number"
+									? u.output
+									: typeof u.completion_tokens === "number"
+										? u.completion_tokens
+										: 0;
+							const cacheRead =
+								typeof u.cacheRead === "number"
+									? u.cacheRead
+									: typeof u.cache_read === "number"
+										? u.cache_read
+										: 0;
+							const cacheWrite =
+								typeof u.cacheWrite === "number"
+									? u.cacheWrite
+									: typeof u.cache_write === "number"
+										? u.cache_write
+										: 0;
+							const computed = input + output + cacheRead + cacheWrite;
+							if (computed > 0) {
+								totalTokens = computed;
+							}
+						}
 					}
 				}
 				// Aggregate tool calls from any message
